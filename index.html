@@ -224,7 +224,7 @@ canvas#spark{width:100%;height:60px;display:block;margin:8px 0}
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ================= helpers =================
 const $ = s => document.querySelector(s);
@@ -1063,6 +1063,17 @@ function liftInfo(type,a,b){
   else if(S.money<cost) why='Not enough money';
   return {A,B,lenM,vertM,cost,trees,ok:!why,why};
 }
+// detailed station housing (station.bin: unit = bull-wheel radius, +Z toward the line, Y=0 at cable height; class 0 shell, 1 deck, 2 pedestal)
+let stationModel=null;
+fetch('station.bin').then(r=>r.ok?r.arrayBuffer():null).then(buf=>{ if(!buf) return;
+  const [nv,nf]=new Uint32Array(buf,0,2), P=new Int16Array(buf,8,nv*3), I=new Uint16Array(buf,8+nv*6,nf*3), C=new Uint8Array(buf,8+nv*6+nf*6,nv);
+  const parts=[0,1,2].map(cls=>{ const map=new Int32Array(nv).fill(-1), pos=[], idx=[];
+    for(let t=0;t<nf;t++){ const a=I[t*3],b=I[t*3+1],c=I[t*3+2]; if(C[a]!==cls) continue;
+      for(const v of [a,b,c]){ if(map[v]<0){ map[v]=pos.length/3; pos.push(P[v*3]/1000,P[v*3+1]/1000,P[v*3+2]/1000); } idx.push(map[v]); } }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); return toCreasedNormals(g,cls===0?.5:.6); });
+  stationModel={shell:parts[0],deck:parts[1],ped:parts[2]};
+  if(S) for(const l of S.lifts) if(l.type!=='tbar'&&l.mesh){ world.remove(l.mesh); buildLiftMesh(l); }
+}).catch(()=>{});
 function buildLiftMesh(l){
   const d=LIFTS[l.type], g=new THREE.Group();
   const ax=l.ax,az=l.az,bx=l.bx,bz=l.bz, L=Math.hypot(bx-ax,bz-az), ux=(bx-ax)/L, uz=(bz-az)/L, px=-uz, pz=ux;
@@ -1091,6 +1102,10 @@ function buildLiftMesh(l){
     const sw=big?4.8:tb?1.6:l.type==='chair6'?4.4:3.6, sl=big?6.4:tb?1.8:l.type==='chair6'?5.6:4.8;
     if(tb){ put('col',new THREE.BoxGeometry(1.3,1.2,1.3),p.x-ux*dir*1.6,p.g+.6,p.z-uz*dir*1.6); put('dark',new THREE.BoxGeometry(1.5,.15,1.5),p.x-ux*dir*1.6,p.g+1.28,p.z-uz*dir*1.6);
       put('steel',new THREE.CylinderGeometry(.18,.24,hgt+.3,8),p.x,p.g+hgt/2,p.z); put('dark',new THREE.CylinderGeometry(d.off+.12,d.off+.12,.16,20),p.x,p.y,p.z); continue; }
+    if(stationModel){ const k=d.off+.08, ry=yaw+(top?Math.PI:0), M=stationModel;
+      put('col',M.shell.clone().scale(k,k,k),p.x,p.y,p.z,ry); put('dark',M.deck.clone().scale(k,k,k),p.x,p.y,p.z,ry);
+      const pt=-.05*k, gy=p.g-.7-p.y; put('steel',M.ped.clone().translate(0,1.15,0).scale(k,(pt-gy)/(1.1),k).translate(0,gy,0),p.x,p.y,p.z,ry);
+      continue; }
     put('conc',new THREE.BoxGeometry(sw+1,1.6,sl+1.2),p.x,p.g-.35,p.z);
     for(const cx of [-1,1]) for(const cz of [-1,1]) put('steel',new THREE.CylinderGeometry(.12,.12,hgt+.6,6),p.x+px*cx*sw/2+ux*cz*sl*.42,p.g+.45+hgt/2,p.z+pz*cx*sw/2+uz*cz*sl*.42);
     const roof=new THREE.Shape(); const R0=sw/2+.35, R1=R0-.18; roof.absarc(0,0,R0,0,Math.PI,false); roof.absarc(0,0,R1,Math.PI,0,true);
