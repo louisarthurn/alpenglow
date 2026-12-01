@@ -1862,7 +1862,7 @@ function updateGroomers(dt){
     let dx=Bp.x-A.x, dz=Bp.z-A.z; const L=Math.hypot(dx,dz)||1; dx/=L; dz/=L;
     const x=tmpV.x-dz*c.lane, z=tmpV.z+dx*c.lane, y=H(x,z), fx=dx*c.dir, fz=dz*c.dir;
     const pitch=Math.atan2(H(x-fx*1.2,z-fz*1.2)-H(x+fx*1.2,z+fz*1.2),2.4);
-    c.g.position.set(x,y+.93,z); // piste ribbon sits at terrain+.9 c.g.rotation.set(pitch,Math.atan2(fx,fz),0,'YXZ'); });
+    c.g.position.set(x,y+.93,z); /* piste ribbon sits at terrain+.9 */ c.g.rotation.set(pitch,Math.atan2(fx,fz),0,'YXZ'); });
 }
 // ================= picking =================
 const ray=new THREE.Raycaster(), ndc=new THREE.Vector2();
