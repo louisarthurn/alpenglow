@@ -2799,6 +2799,12 @@ $('#bPick').onclick=beginFounding;
 $('#bContinue').onclick=async()=>{ if(await loadGame()){ controls.autoRotate=false; enterGame(); toast('Welcome back!'); } };
 addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
 
+// keep the camera out of the mountain: a clearance above the ground under and around it, growing with zoom distance
+function keepCameraAboveGround(){
+  const p=camera.position, d=p.distanceTo(controls.target), r=2+d*.02, clear=Math.max(2.5,d*.035);
+  let g=Hany(p.x,p.z); for(let i=0;i<6;i++){ const a=i*1.047; g=Math.max(g,Hany(p.x+Math.cos(a)*r,p.z+Math.sin(a)*r)); }
+  if(p.y<g+clear) p.y=g+clear;
+}
 // ================= main loop =================
 let last=performance.now();
 function loop(now){
@@ -2812,7 +2818,7 @@ function loop(now){
   { const tr=Math.hypot(controls.target.x,controls.target.z); if(tr>PLAY_R){ const f=PLAY_R/tr, dx=controls.target.x*(f-1), dz=controls.target.z*(f-1); controls.target.x+=dx; controls.target.z+=dz; camera.position.x+=dx; camera.position.z+=dz; } }
   if(followA&&S&&agents.includes(followA)){ const dx=(followA.x-controls.target.x)*.08, dz=(followA.z-controls.target.z)*.08; controls.target.x+=dx; controls.target.z+=dz; camera.position.x+=dx; camera.position.z+=dz; } else if(followA) followA=null;
   controls.target.y=lerp(controls.target.y,followA?(followA.y??H(controls.target.x,controls.target.z)):H(controls.target.x,controls.target.z),.05);
-  controls.update();
+  controls.update(); keepCameraAboveGround();
   if(S&&!menuMode&&speed>0&&$('#modal').classList.contains('hidden')){ acc+=dt; if(acc>=DAYLEN[speed]){ acc=0; simulateDay(); } }
   if(S){
     for(const l of S.lifts) if(l.running){ l.phase=(l.phase+LIFTS[l.type].speed*2*dt)%l.loop.total; placeCarriers(l); }
