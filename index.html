@@ -1026,12 +1026,24 @@ function terrainChanged(){
 // ================= build: lifts =================
 const carrierGeos={};
 function roundRect(w,h,r){ const sh=new THREE.Shape(), x=-w/2, y=-h/2; sh.moveTo(x+r,y); sh.lineTo(x+w-r,y); sh.quadraticCurveTo(x+w,y,x+w,y+r); sh.lineTo(x+w,y+h-r); sh.quadraticCurveTo(x+w,y+h,x+w-r,y+h); sh.lineTo(x+r,y+h); sh.quadraticCurveTo(x,y+h,x,y+h-r); sh.lineTo(x,y+r); sh.quadraticCurveTo(x,y,x+r,y); return sh; }
+// detailed gondola cabin (gondola.bin: carrier units, cable grip at the origin, +Z along the cable; class 0 cabin, 1 hanger + grip)
+let gondolaModel=null;
+fetch('gondola.bin').then(r=>r.ok?r.arrayBuffer():null).then(buf=>{ if(!buf) return;
+  const [nv,nf]=new Uint32Array(buf,0,2), P=new Int16Array(buf,8,nv*3), I=new Uint16Array(buf,8+nv*6,nf*3), C=new Uint8Array(buf,8+nv*6+nf*6,nv);
+  const part=cls=>{ const map=new Int32Array(nv).fill(-1), pos=[], idx=[];
+    for(let t=0;t<nf;t++){ const a=I[t*3],b=I[t*3+1],c=I[t*3+2]; if(Math.max(C[a],C[b],C[c])!==cls) continue;
+      for(const v of [a,b,c]){ if(map[v]<0){ map[v]=pos.length/3; pos.push(P[v*3]/1000,P[v*3+1]/1000,P[v*3+2]/1000); } idx.push(map[v]); } }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); return toCreasedNormals(g,.6); };
+  gondolaModel={body:part(0),frame:part(1)}; delete carrierGeos.gondola;
+  if(S) for(const l of S.lifts) if(l.type==='gondola'&&l.mesh){ world.remove(l.mesh); buildLiftMesh(l); }
+}).catch(()=>{});
 function carrierGeo(type){
   // returns {body, frame, glass?}: body takes the lift colour, frame is dark metal, glass is a tinted bubble/window
   if(carrierGeos[type]) return carrierGeos[type];
   const ex=(w,h,d,r,y)=>new THREE.ExtrudeGeometry(roundRect(w,h,r),{depth:d,bevelEnabled:true,bevelSize:.12,bevelThickness:.12,bevelSegments:2,curveSegments:5}).translate(0,y,-d/2);
   let G;
   if(type==='tbar') G={frame:[boxGeo(.14,3.2,.14,0,-1.6,0),boxGeo(2.2,.16,.16,0,-3.2,0),boxGeo(.5,.3,.3,0,-.1,0)],body:[boxGeo(.5,.22,.22,-.85,-3.2,0),boxGeo(.5,.22,.22,.85,-3.2,0)]};
+  else if(type==='gondola'&&gondolaModel) G={body:[gondolaModel.body.clone()],frame:[gondolaModel.frame.clone()],glass:[new THREE.BoxGeometry(2.2,.95,1.76).translate(.28,-2.76,0)]};
   else if(type==='gondola') G={body:[ex(2.5,2.9,2.3,.7,-3.05)],glass:[ex(2.58,1.05,2.38,.4,-2.55)],frame:[boxGeo(.18,1.5,.18,0,-.85,0),boxGeo(.9,.35,.4,0,-.1,0),boxGeo(1.2,.15,1.2,0,-1.55,0)]};
   else { const W=type==='chair6'?5:3.4;
     G={body:[boxGeo(W,.28,1.15,0,-3.1,.32),boxGeo(W,1.15,.22,0,-2.5,-.3)],
