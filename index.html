@@ -169,7 +169,7 @@ canvas#spark{width:100%;height:60px;display:block;margin:8px 0}
 <div id="toolinfo" class="panel hidden"></div>
 <div id="side" class="panel hidden">
   <div class="tabs" id="tabs">
-    <button data-tab="news" class="on"><svg class="i" aria-hidden="true"><use href="#i-news"/></svg><span>News</span></button><button data-tab="goals"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg><span>Goals</span></button><button data-tab="money"><svg class="i" aria-hidden="true"><use href="#i-euro"/></svg><span>Finance</span></button><button data-tab="resort"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><span>Resort</span></button><button data-tab="events"><svg class="i" aria-hidden="true"><use href="#i-tent"/></svg><span>Events</span></button>
+    <button data-tab="news" class="on"><svg class="i" aria-hidden="true"><use href="#i-news"/></svg><span>News</span></button><button data-tab="goals"><svg class="i" aria-hidden="true"><use href="#i-target"/></svg><span>Goals</span></button><button data-tab="money"><svg class="i" aria-hidden="true"><use href="#i-euro"/></svg><span>Finance</span></button><button data-tab="resort"><svg class="i" aria-hidden="true"><use href="#i-chart"/></svg><span>Resort</span></button><button data-tab="staff"><svg class="i" aria-hidden="true"><use href="#i-users"/></svg><span>Staff</span></button><button data-tab="events"><svg class="i" aria-hidden="true"><use href="#i-tent"/></svg><span>Events</span></button>
   </div>
   <div id="sideBody"></div>
 </div>
@@ -197,6 +197,7 @@ canvas#spark{width:100%;height:60px;display:block;margin:8px 0}
   <div class="sub">Build and run your own ski resort — season after season.</div>
   <div id="titleMain" class="btns">
     <button class="primary" id="bNew">New career</button>
+    <button id="bScen">Scenarios</button>
     <button id="bLoad" class="hidden">Load game</button>
     <button id="bContinue" class="primary hidden">Continue</button>
   </div>
@@ -1203,6 +1204,38 @@ function rebuildGraph(){
 }
 
 // ================= economy =================
+
+// ================= staff =================
+const ROLES={
+  lift:{name:'Lift operators',icon:'🚠',wage:210,desc:'Run the lifts. Short-staffed lifts load slowly, so queues grow.'},
+  patrol:{name:'Ski patrol',icon:'🏥',wage:260,desc:'First aid and avalanche control. Too few means accidents and closed upper pistes.'},
+  groom:{name:'Groomers',icon:'🚜',wage:240,desc:'Drive the snowcats at night. Without them, depots sit idle.'},
+  instr:{name:'Instructors',icon:'🎓',wage:220,desc:'Teach at the ski school. Fewer instructors, fewer beginners.'},
+  host:{name:'Hospitality',icon:'🍽️',wage:170,desc:'Hotel, restaurant and shop staff. Service, food and room rates depend on them.'},
+};
+const CREW={tbar:2,chair:3,chair6:4,gondola:5};
+function staffNeed(mode,C){
+  C=C||caps(); const km=S.pistes.reduce((a,p)=>a+p.lengthM,0)/1000, v=S.today?.visitors||0, n={};
+  n.lift=mode==='off'?Math.floor(S.lifts.length/4):S.lifts.reduce((a,l)=>a+(mode==='ski'||LIFTS[l.type].summer?CREW[l.type]:0),0);
+  n.patrol=mode==='ski'?Math.ceil(2+km/3+v/700):mode==='summer'?Math.ceil(1+v/1500):1;
+  n.groom=mode==='ski'?Math.ceil(Math.min(km,C.groomKm)/2.5):0;
+  n.instr=mode==='ski'?S.buildings.filter(b=>b.type==='school').length*9:0;
+  n.host=Math.ceil((C.beds/25+C.meals/55+C.services.reduce((a,x)=>a+x.cap,0)/300)*(mode==='ski'?1:mode==='summer'?.55:.12));
+  return n;
+}
+function staffTick(mode,C){
+  const need=staffNeed(mode,C), st=S.staff, ci=S.costIdx||1; let hire=0;
+  if(S.autoStaff) for(const k in ROLES){ if(need[k]>st[k]) hire+=(need[k]-st[k])*600*ci; st[k]=need[k]; }
+  let short=0,surplus=0,tot=0; for(const k in ROLES){ tot+=need[k]; short+=Math.max(0,need[k]-st[k]); surplus+=Math.max(0,st[k]-need[k]); }
+  const target=clamp(62+(S.wageLvl-1)*140-(tot?short/tot:0)*60+Math.min(8,(tot?surplus/tot:0)*30)+(S.rep-50)*.15,0,100);
+  S.morale+=(target-S.morale)*.04;
+  const eff=.8+.2*Math.min(1,S.morale/60), cov={}; for(const k in ROLES) cov[k]=need[k]?Math.min(1,st[k]*eff/need[k]):1;
+  if(S.morale<30&&mode!=='off'&&Math.random()<.04){ const ks=Object.keys(ROLES).filter(k=>st[k]>2); if(ks.length){ const k=pick(ks), q=Math.max(1,Math.round(st[k]*.15)); st[k]-=q; addMsg(`😟 ${q} ${ROLES[k].name.toLowerCase()} quit — staff morale is ${Math.round(S.morale)}%. Raise wages or hire more help.`,'bad'); } }
+  const strike=S.morale<15&&mode!=='off'&&Math.random()<.04; if(strike) addMsg('⚠️ Staff strike! All lifts are stopped today. Morale is critically low.','bad');
+  const wages=Object.keys(ROLES).reduce((a,k)=>a+st[k]*ROLES[k].wage,0)*S.wageLvl*ci;
+  return S.staffNow={need,cov,wages,hire,strike,eff};
+}
+let LIFT_SF=1;
 function caps(){
   const c={beds:0,bedRev:0,parking:0,meals:0,mealRev:0,groomKm:0,services:[],amen:new Set(),summer:0,rep:0,upkeep:0};
   const sc=clamp(((S.buildings.length||0)-4)/16,0,1); c.scale=sc;
@@ -1240,7 +1273,7 @@ function computeQueues(seg,runL){
     runL.forEach((l,i)=>{ if(!ws[i]) return; const r=n*7*ws[i]/sum; l.rides+=r; let pw=0; for(const p of l.fromTop) if(p.open) pw+=p.lengthM*like[p.diff];
       if(pw) for(const p of l.fromTop) if(p.open) p.rides+=r*p.lengthM*like[p.diff]/pw; }); }
   let tr=0,tw=0;
-  for(const l of runL){ l.util=l.rides/7/LIFTS[l.type].cap; const u=l.util; l.wait=u<.6?u*3:Math.min(60,1.8+(u-.6)*38); tr+=l.rides; tw+=l.rides*l.wait; }
+  for(const l of runL){ l.util=l.rides/7/(LIFTS[l.type].cap*LIFT_SF); const u=l.util; l.wait=u<.6?u*3:Math.min(60,1.8+(u-.6)*38); tr+=l.rides; tw+=l.rides*l.wait; }
   for(const p of S.pistes) p.crowd=(p.rides||0)/7/20;
   return tr?tw/tr:0;
 }
@@ -1285,7 +1318,8 @@ function simulateDay(){
   weatherStep(D); updateAvalanche(D); eventsStart(D);
   const C=caps(), ski=isSki(D), summer=isSummer(D), ci=S.costIdx||1, ex=clamp((S.rep-50)/45,0,1);
   const coldMonth=[10,11,0,1,2].includes(D.month);
-  const avyStop=ski&&S.avy>=4&&!(S.avyControl&&C.amen.has('safety'));
+  const SF=staffTick(ski?'ski':summer?'summer':'off',C); LIFT_SF=.45+.55*SF.cov.lift;
+  const avyStop=ski&&S.avy>=4&&!(S.avyControl&&C.amen.has('safety')&&SF.cov.patrol>=.6);
   let energy=0;
   for(const p of S.pistes){
     const T=tempAt(p.minAlt), nat=snowAt(p.minAlt); const nC=S.cannons.filter(c=>c.piste===p.id).length;
@@ -1301,11 +1335,12 @@ function simulateDay(){
   if(S.wx.storm&&(ski||summer)&&S.lifts.some(l=>!l.closed&&!l.running&&(l.type==='gondola'||altAt(l.bx,l.bz)>2300))) addMsg('🌬️ Storm! Gondolas and high lifts are closed today.','warn');
   const ev=activeEventFx(), camp=campaignFx(), comp=competitionFactor();
   const T={visitors:0,skiers:0,guests:0,day:0,mode:'off',seg:null,pass:0,wait:0,rev:{tickets:0,lodging:0,food:0,services:0,events:0},exp:{upkeep:C.upkeep*ci,staff:0,lifts:0,pistes:0,energy:energy*ci,avalanche:0,interest:S.loan*.065/365},sat:null};
+  if(SF.strike) for(const l of S.lifts) l.running=false;
   const openP=S.pistes.filter(p=>p.open), runL=S.lifts.filter(l=>l.running);
   const km=openP.reduce((a,p)=>a+p.lengthM,0)/1000, diffs=new Set(openP.map(p=>p.diff)).size;
   const amenF=C.amen.size/8, repF=.35+.9*S.rep/100+C.rep/100, rnd=.85+Math.random()*.3;
-  const avgRate=(C.beds?C.bedRev/C.beds:0)*camp.rate, mealRate=C.meals?C.mealRev/C.meals:0;
-  const comfort=runL.reduce((a,l)=>a+LIFTS[l.type].cap,0)*7/9;
+  const avgRate=(C.beds?C.bedRev/C.beds:0)*camp.rate*(.85+.15*SF.cov.host), mealRate=C.meals?C.mealRev/C.meals:0;
+  const comfort=runL.reduce((a,l)=>a+LIFTS[l.type].cap,0)*7/9*LIFT_SF;
   let gond=0; for(const l of runL){ if(l.type==='gondola') gond=Math.max(gond,.07); if(l.type==='chair6') gond=Math.max(gond,.04); }
   let fair=0;
   if(ski&&openP.length&&runL.length){
@@ -1318,7 +1353,7 @@ function simulateDay(){
     fair=clamp(24+km*1.5+diffs*3+gond*80+C.amen.size*.8,24,95)*(1-.08*ex);
     const priceF=clamp(Math.pow(fair/S.ticket,1.5),.15,1.5);
     const base=R.market*repF*calendarFactor(D)*snowF*priceF*rnd*comp;
-    const school=C.amen.has('school')?1.25:1, segD={};
+    const school=C.amen.has('school')?1+.25*SF.cov.instr:1, segD={};
     for(const k in SEG) segD[k]=base*SEG_MIX[k]*(camp.seg[k]||1)*(ev.seg[k]||1)*(k==='beg'?school:1)*(.08+segA[k]*.62+amenF*.15+gond);
     const demand=Object.values(segD).reduce((a,b)=>a+b,0);
     const passV=(S.passHolders||0)*(D.weekday>=5?.22:.07)*Math.min(1,snowF);
@@ -1334,13 +1369,13 @@ function simulateDay(){
     T.exp.avalanche=S.avyControl&&S.avy>=3&&C.amen.has('safety')?2500*ci:0;
     S.record.ski=Math.max(S.record.ski,T.skiers);
     T.wait=computeQueues(T.seg,runL);
-    const groomF=clamp(C.groomKm/Math.max(km,.1),0,1);
+    const groomF=clamp(C.groomKm/Math.max(km,.1),0,1)*SF.cov.groom;
     const snowQ=clamp((avgDepth-30)/80,0,1)*.65+groomF*.35;
     const tol=6-3*ex, queueS=clamp(1-(T.wait-tol)/22,0,1);
     const needed=T.visitors*(.85+.15*ex), served=Math.min(needed,C.meals);
-    const foodS=needed?served/needed:1, priceS=clamp(fair/S.ticket,0,1.25)/1.25;
+    const foodS=(needed?served/needed:1)*(.6+.4*SF.cov.host), priceS=clamp(fair/S.ticket,0,1.25)/1.25;
     const fit=Object.keys(SEG).reduce((a,k)=>a+T.seg[k]*segA[k],0)/Math.max(1,T.skiers);
-    const svc=clamp(amenF*(1.15-.3*ex),0,1);
+    const svc=clamp(amenF*(1.15-.3*ex),0,1)*(.7+.3*SF.cov.host);
     const age=S.lifts.length?S.lifts.reduce((a,l)=>a+(l.cond??100),0)/S.lifts.length/100:1;
     T.sat=.2*snowQ+.24*queueS+.13*fit+.12*foodS+.12*svc+.14*priceS+.05*age;
     T.satParts={snow:snowQ,queues:queueS,'terrain fit':fit,food:foodS,services:svc,price:priceS,'lift condition':age};
@@ -1348,6 +1383,8 @@ function simulateDay(){
     if(T.wait>tol+6&&Math.random()<.25) addMsg(`⏳ Average lift wait ${Math.round(T.wait)} min — guests are grumbling. Add lifts or upgrade the busiest one.`,'warn');
     if(segA.beg<.3&&T.seg.beg>30&&Math.random()<.08) addMsg('🟢 Beginners find few slopes they can ski. Green pistes would make them happier.','warn');
     if(!C.amen.has('safety')&&T.skiers>350&&Math.random()<.05){ S.rep-=4; addMsg('🚑 A skier was hurt and there is no ski patrol. Reputation −4.','bad'); }
+    else if(C.amen.has('safety')&&SF.cov.patrol<.7&&T.skiers>300&&Math.random()<.06*(1-SF.cov.patrol)*3){ S.rep-=2; addMsg('🚑 A skier waited too long for help — the ski patrol is short-staffed. Reputation −2.','bad'); }
+    S.record.beg=Math.max(S.record.beg||0,T.seg.beg);
   } else if(summer){
     T.mode='summer';
     const sl=runL.length;
@@ -1361,7 +1398,8 @@ function simulateDay(){
     S.record.summer=Math.max(S.record.summer,T.visitors);
     const needed=T.visitors*.7, served=Math.min(needed,C.meals);
     T.sat=.3*clamp(attract*1.6,0,1)+.2*(needed?served/needed:1)+.2*amenF+.3*clamp(fair/S.summerTicket,0,1.2)/1.2;
-    for(const l of runL){ l.rides=riders*7/sl; l.util=l.rides/7/LIFTS[l.type].cap; l.wait=l.util<.6?l.util*3:Math.min(60,1.8+(l.util-.6)*38); }
+    T.satParts={attractions:clamp(attract*1.6,0,1),food:needed?served/needed:1,village:amenF,price:clamp(fair/S.summerTicket,0,1.2)/1.2};
+    for(const l of runL){ l.rides=riders*7/sl; l.util=l.rides/7/(LIFTS[l.type].cap*LIFT_SF); l.wait=l.util<.6?l.util*3:Math.min(60,1.8+(l.util-.6)*38); }
   } else {
     T.guests=Math.min(C.beds,C.beds*(ski?.18:.08)*(.5+S.rep/100)*camp.ovn*ev.ovn); T.visitors=T.guests;
     if(ski&&D.month===11&&D.dom>20&&S.pistes.length&&!openP.length&&Math.random()<.2) addMsg('😟 Christmas without open pistes! Guests are cancelling. Snow cannons would help.','bad');
@@ -1369,9 +1407,9 @@ function simulateDay(){
   }
   T.rev.lodging=T.guests*avgRate;
   T.rev.events=ev.rev||0;
-  T.exp.staff=(T.mode==='ski'?T.skiers*(12+3*C.scale):T.visitors*(5+C.scale))*ci;
+  T.exp.staff=SF.wages+SF.hire+(T.mode==='ski'?T.skiers*1:T.visitors*.5)*ci;
   const meals=Math.min(T.visitors*(T.mode==='off'?.5:.85),C.meals); T.rev.food=meals*mealRate;
-  for(const s of C.services){ if(T.mode!=='ski'&&!['shop','bar','pool'].includes(s.type)) continue; T.rev.services+=Math.min(T.visitors*s.share,s.cap)*s.spend; }
+  for(const s of C.services){ if(T.mode!=='ski'&&!['shop','bar','pool'].includes(s.type)) continue; T.rev.services+=Math.min(T.visitors*s.share,s.cap*(s.type==='school'?SF.cov.instr:1))*s.spend; }
   T.rev.services+=(ev.spend||0)*T.visitors;
   T.exp.staff+=T.rev.lodging*(.55+.15*C.scale)+T.rev.food*(.5+.15*C.scale)+T.rev.services*(.4+.15*C.scale);
   if(T.sat!==null&&(T.mode==='ski'||runL.length||C.summer>0)){ S.rep+=(T.sat*100+Math.min(C.rep,5)-S.rep)*(T.mode==='ski'?.02:.008); }
@@ -1384,9 +1422,10 @@ function simulateDay(){
   for(const p of openP) p.skiers=T.skiers/openP.length;
   S.hist.push(Math.round(S.money)); if(S.hist.length>365) S.hist.shift();
   if(S.money<0){ S.negDays++; if(S.negDays===30) addMsg('⚠️ You have been in debt for 30 days. Take a loan or cut costs — at 90 days the bank takes over.','bad'); if(S.negDays>=90){ gameOver(); return; } } else S.negDays=0;
+  dailyReviews(T);
   eventsTick();
   seasonEvents(D);
-  checkGoals(); tutCheck();
+  checkGoals(); tutCheck(); scenarioTick();
   setAgentMode(T.mode,Math.min(MAXA,Math.round(T.visitors/3)));
   updateVisuals(); updateHUD(); if(!$('#side').classList.contains('hidden')&&sideTab!=='news') renderSide();
   if(selected) showInspector(selected);
@@ -1413,8 +1452,37 @@ function yearlyChanges(D){
   for(const r of S.rivals){ const g=.04+Math.random()*.09+big; r.q=Math.min(1.6,r.q+g); r.stars=+clamp(1.5+r.q*2,1,5).toFixed(1);
     if(g>.1) addMsg(`🏔️ Rival ${r.name} invested in ${pick(['a new 8-seat chairlift','a glacier gondola','a spa hotel','a snow park','200 new snow cannons'])} (now ★${r.stars}).`,'warn'); }
   S.booked={};
-  const r=Math.random(); S.winterType=r<.2?'snowy':r<.4?'dry':'normal';
+  const r=Math.random(); S.winterType=r<.2?'snowy':r<.4?'dry':'normal'; if(S.scenario&&SCENARIOS.find(x=>x.id===S.scenario.id)?.dry) S.winterType='dry';
   if(S.costIdx>1.001) addMsg(`📈 Wages and energy prices rose 3% (cost index ×${S.costIdx.toFixed(2)}).`);
+}
+
+// ================= scenarios =================
+const SCENARIOS=[
+  {id:'shoestring',name:'Shoestring Start',region:'engelberg',money:450000,years:3,icon:'💶',desc:'The bank lent you just €450k. Build a lean resort that pays its way.',goal:'Have €2M in the bank and a ★3.0 rating',check:()=>S.money>=2e6&&S.rep>=60,prog:()=>`${fmt(S.money)} of €2M · ★${(S.rep/20).toFixed(1)} of 3.0`},
+  {id:'worldcup',name:'World Cup Bid',region:'zermatt',years:4,icon:'🏁',desc:'The ski federation is looking for a new venue below the Matterhorn.',goal:'Host a successful Ski World Cup race',check:()=>!!S.record.worldcup,prog:()=>S.record.worldcup?'Hosted!':S.booked?.worldcup?'Booked for January':'Needs a black piste with 450 m drop and ★3.0, then book it in Events'},
+  {id:'drought',name:'Snow Drought',region:'davos',years:4,icon:'☀️',dry:true,desc:'Every winter will be dry and mild. Snowmaking is everything.',goal:'Welcome 1,800 skiers in a single day',check:()=>S.record.ski>=1800,prog:()=>`Best day: ${fint(S.record.ski)} of 1,800 skiers`},
+  {id:'family',name:'Family Paradise',region:'grindelwald',years:5,icon:'🧸',desc:'Become the Alps’ favourite resort for families and first-timers.',goal:'750 beginners in one day and a ★4.0 rating',check:()=>(S.record.beg||0)>=750&&S.rep>=80,prog:()=>`Best day: ${fint(S.record.beg||0)} of 750 beginners · ★${(S.rep/20).toFixed(1)} of 4.0`},
+  {id:'rescue',name:'Debt Rescue',region:'grindelwald',money:1500000,loan:2500000,years:5,icon:'🏦',desc:'Investors gave you €1.5M — along with €2.5M of debt at 6.5% interest.',goal:'Pay back the whole loan',check:()=>S.loan<=0,prog:()=>`${fmt(S.loan)} still owed`},
+];
+const scenDone=()=>{ try{ return JSON.parse(localStorage.getItem('alpenglow_scen_done'))||{}; }catch(e){ return {}; } };
+function scenariosModal(){
+  const done=scenDone();
+  openModal(`<h2>🎯 Scenarios</h2><p style="color:var(--muted);margin-top:-4px">Short challenges with a goal and a deadline. They use their own autosave, so your career is safe.</p>
+    ${SCENARIOS.map(sc=>{ const r=REGIONS.find(r=>r.id===sc.region); return `<div class="card2"><div class="top"><b>${sc.icon} ${sc.name}</b><span>${done[sc.id]?'<span class="pos">✔ Completed</span>':''}</span></div><p>${sc.desc}</p><p><b style="color:var(--fg)">Goal:</b> ${sc.goal} within ${sc.years} years · ${r.name}${sc.money?' · start with '+fmt(sc.money):''}</p><div class="top"><span></span><button class="primary" data-sc="${sc.id}" style="padding:6px 14px">Play</button></div></div>`; }).join('')}
+    <div style="text-align:right;margin-top:10px"><button id="mClose">Close</button></div>`);
+  $('#mClose').onclick=closeModal;
+  document.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{ const sc=SCENARIOS.find(x=>x.id===b.dataset.sc); closeModal();
+    confirmReplace(SCENKEY,async()=>{ pendingScenario=sc; chosenRegion=REGIONS.find(r=>r.id===sc.region); $('#titleMain').classList.add('hidden'); await previewRegion(chosenRegion); beginFounding(); }); });
+}
+function scenarioTick(){
+  const sc=S.scenario&&!S.scenario.done&&SCENARIOS.find(x=>x.id===S.scenario.id); if(!sc) return;
+  const left=S.scenario.deadline-S.day;
+  if(sc.check()){ S.scenario.done='won'; const d=scenDone(); d[sc.id]=true; try{ localStorage.setItem('alpenglow_scen_done',JSON.stringify(d)); }catch(e){}
+    sfx('goal'); addMsg(`🏆 Scenario complete: ${sc.name}!`,'good');
+    openModal(`<h2>🏆 Scenario complete</h2><p><b>${sc.name}</b> — ${sc.goal.toLowerCase()}. You did it in ${(S.day/365).toFixed(1)} years.</p><p style="color:var(--muted)">Keep playing this resort as long as you like, or head back to the menu for another challenge.</p><div style="text-align:right"><button class="primary" id="mClose">Keep playing</button></div>`); $('#mClose').onclick=closeModal; return; }
+  if(left===180||left===30) addMsg(`⏳ Scenario "${sc.name}": ${left} days left. ${sc.prog()}.`,'warn');
+  if(left<=0){ S.scenario.done='lost'; addMsg(`Scenario "${sc.name}" ran out of time.`,'bad');
+    openModal(`<h2>⏳ Time's up</h2><p>The deadline for <b>${sc.name}</b> has passed. ${sc.prog()}.</p><p style="color:var(--muted)">You can keep playing in free mode, or try again from the menu.</p><div style="text-align:right"><button class="primary" id="mClose">Keep playing</button></div>`); $('#mClose').onclick=closeModal; }
 }
 function checkGoals(){
   for(const g of GOALS){ if(S.goalsDone.includes(g.id)) continue; if(g.c()){ S.goalsDone.push(g.id); S.money+=g.r; toast(`🎯 Goal complete: ${g.t} (+${fmt(g.r)})`); addMsg(`🎯 Goal complete: ${g.t}. Reward ${fmt(g.r)}.`,'good'); sfx('goal'); } }
@@ -1470,7 +1538,7 @@ function wanderTarget(a,cx=S.village.x,cz=S.village.z,rad=VILLAGE_R*.55){ const 
 function walkTo(a,x,z,after){ if(a.state!=='walk'){ const p=agentPos(a); a.x=p.x; a.z=p.z; } a.state='walk'; a.tx=x; a.tz=z; a.after=after; }
 function agentPos(a){ return {x:a.x,z:a.z}; }
 function arriveTop(a){
-  const l=a.lift; a.x=l.bx; a.z=l.bz;
+  const l=a.lift; a.x=l.bx; a.z=l.bz; a.rides=(a.rides||0)+1;
   if(agentMode==='ski'){ const opts=l.fromTop.filter(p=>canSki(a,p)); if(opts.length){ const p=wpick(opts,p=>SEG[a.skill||'int'].like[p.diff]); walkTo(a,p.pts[0][0],p.pts[0][1],{state:'ski',piste:p}); return; } a.state='down'; a.s=0; return; }
   a.state='hike'; a.timer=8+Math.random()*20; wanderTarget(a,l.bx,l.bz,45);
 }
@@ -1521,7 +1589,7 @@ function updateAgents(dt){
     }
     if(a.state!=='ski'&&a.state!=='wander'&&a.state!=='walk'&&a.state!=='hike'&&a.state!=='queue'){ a.x=x; a.z=z; }
     if(yaw===null){ const dx=x-(a.px??x), dz=z-(a.pz??z); if(dx*dx+dz*dz>1e-5) a.yaw=Math.atan2(dx,dz); yaw=a.yaw||0; } else a.yaw=yaw;
-    a.px=x; a.pz=z;
+    a.px=x; a.pz=z; a.y=y; a.hide=hide;
     dummy.position.set(x,y,z); dummy.rotation.set(0,yaw,roll,'YXZ'); dummy.scale.setScalar(hide?0:PS); dummy.updateMatrix();
     for(const m of PEOPLE) m.setMatrixAt(i,dummy.matrix);
     pSki.setMatrixAt(i,!hide&&agentMode==='ski'&&a.state!=='wander'?dummy.matrix:ZERO_M);
@@ -1529,6 +1597,49 @@ function updateAgents(dt){
   for(const m of ALLP) m.instanceMatrix.needsUpdate=true;
 }
 
+
+// ================= guests: personas, reviews =================
+const G_FIRST=['Lena','Marco','Sophie','Jonas','Chloé','Luca','Emma','Noah','Mia','Hugo','Anna','Felix','Giulia','Tom','Sara','Ben','Nina','Paul','Zoé','Elias','Hannah','Léo','Inès','Max','Olivia','Matteo','Clara','Jan','Amélie','Oscar','Yuki','Priya','Liam','Freya','Diego','Aiko'];
+const G_LAST='ABCDEFGHJKLMNPRSTVWZ';
+const G_DAY=['Zürich','Bern','Lucerne','Basel','Thun','Interlaken','Zug','Fribourg','Winterthur','Aarau'];
+const G_OVN=['London','Amsterdam','Paris','Munich','Milan','Brussels','Hamburg','New York','Copenhagen','Lyon','Stockholm','Frankfurt','Tokyo','Sydney','Dubai'];
+const G_PARTY=['with friends','with the family','on a couples weekend','on their own','with the ski club','on a work outing'];
+const PRAISE={snow:['Perfect snow from top to bottom.','Corduroy in the morning, soft snow all afternoon.','Fresh, grippy snow everywhere.'],queues:['Barely queued all day.','Walked straight onto the lifts.'],'terrain fit':['Loads of runs at my level.','The pistes suited us perfectly.'],food:['Great food on the mountain.','The rösti at lunch was worth the trip.'],services:['The village has everything you need.','Rental and ski school were brilliant.'],price:['Fair prices for what you get.','Good value — for Switzerland!'],'lift condition':['Shiny, modern lifts.'],village:['Such a charming village.','Lovely little shops and cafés.'],attractions:['So much to do up the mountain.','Stunning hikes straight off the lift.']};
+const GRIPE={snow:['The snow was thin and icy.','Rocks poking through on the lower runs.'],queues:['Spent more time in lift lines than skiing.','The queues were ridiculous.'],'terrain fit':['Not much for someone at my level.','Hardly any runs suited us.'],food:['Couldn\'t find a table for lunch.','The restaurants were packed.'],services:['The village is missing a few things.','Not much going on après-ski.'],price:['Way too expensive.','That ticket price is steep.'],'lift condition':['The old lifts kept stopping.'],village:['The village feels a bit empty.'],attractions:['Not a lot to do once you\'re up there.']};
+function rngOf(seed){ let x=seed>>>0||1; return ()=>((x=Math.imul(x^x>>>15,2246822519)^Math.imul(x^x>>>13,3266489917),(x^=x>>>16)>>>0)/4294967296); }
+function personaOf(a){
+  if(!a.gid) a.gid=(Math.random()*2**31)|0; const r=rngOf(a.gid), T=S.today;
+  const ovn=T&&T.visitors?r()<T.guests/T.visitors:r()<.5;
+  return {name:G_FIRST[(r()*G_FIRST.length)|0]+' '+G_LAST[(r()*G_LAST.length)|0]+'.',home:ovn?G_OVN[(r()*G_OVN.length)|0]:G_DAY[(r()*G_DAY.length)|0],ovn,nights:2+((r()*6)|0),party:G_PARTY[(r()*G_PARTY.length)|0],mood:(r()-.5)*.24,pick:r()};
+}
+function reviewFor(parts,sat,pick,extra=0){
+  const e=Object.entries(parts||{}); if(!e.length) return {stars:3,text:'A nice day out in the mountains.'};
+  const sc=clamp(sat+extra,0,1), stars=clamp(Math.round(sc*5+.3),1,5);
+  e.sort((a,b)=>a[1]-b[1]); const lo=e[pick>.7&&e[1][1]<.6?1:0], hi=e[e.length-1-(pick>.45&&e.length>2?1:0)], bank=(m,k)=>m[k]||['Lovely mountains.'];
+  const pr=bank(PRAISE,hi[0]), gr=bank(GRIPE,lo[0]);
+  const good=pr[((pick*7.3)%1*pr.length)|0], bad=gr[((pick*3.7)%1*gr.length)|0];
+  const text=stars>=4?(lo[1]<.5?`${good} Only gripe: ${bad[0].toLowerCase()+bad.slice(1)}`:`${good} We'll be back!`):stars<=2?`${bad} ${hi[1]>.75?'At least: '+good[0].toLowerCase()+good.slice(1):'Not coming back.'}`:`${good} But ${bad[0].toLowerCase()+bad.slice(1)}`;
+  return {stars,text};
+}
+function dailyReviews(T){
+  if(!T||T.sat==null||T.mode==='off'||!T.visitors) return;
+  const n=Math.random()<.35?2:Math.random()<.6?1:0;
+  for(let i=0;i<n;i++){ const p=personaOf({}), rv=reviewFor(T.satParts,T.sat,p.pick,p.mood), D=dateOf(S.day);
+    S.reviews.unshift({d:`${D.dom} ${MNAME[D.month]}`,name:p.name,home:p.home,stars:rv.stars,text:rv.text}); }
+  if(S.reviews.length>12) S.reviews.length=12;
+}
+const starsHTML=n=>`<span style="color:#f3c26b;letter-spacing:1px">${'★'.repeat(n)}</span><span style="color:var(--dim);letter-spacing:1px">${'★'.repeat(5-n)}</span>`;
+function pickAgent(cx,cy){
+  const r=canvas.getBoundingClientRect(); let best=null,bd=16;
+  agents.forEach((a,i)=>{ if(a.hide) return; tmpV.set(a.x,(a.y??H(a.x,a.z))+.5,a.z).project(camera); if(tmpV.z>1) return;
+    const sx=(tmpV.x+1)/2*r.width+r.left, sy=(1-tmpV.y)/2*r.height+r.top, d=Math.hypot(sx-cx,sy-cy); if(d<bd){bd=d;best=a;} });
+  return best;
+}
+let followA=null;
+function guestDoing(a){
+  switch(a.state){ case 'lift': return `Riding ${a.lift?.name||'a lift'}`; case 'down': return `Riding down ${a.lift?.name||''}`; case 'queue': return `Queueing for ${a.lift?.name} (~${Math.round(a.lift?.wait||0)} min)`;
+    case 'ski': return `Skiing ${a.piste?.name}`; case 'walk': return 'Walking to the next lift'; case 'hike': return 'Hiking near the top station'; default: return 'Strolling around the village'; }
+}
 // ================= picking =================
 const ray=new THREE.Raycaster(), ndc=new THREE.Vector2();
 function pickTerrain(cx,cy){
@@ -1705,7 +1816,7 @@ function onClick(cx,cy){
   const p=pickTerrain(cx,cy); if(!p) return; const {x,z}=p;
   if(founding){ const ok=foundOK(x,z); if(!ok.ok){ toast('✖ '+ok.why); return; } startCareer(x,z); return; }
   if(!S) return;
-  if(!tool||tool==='inspect'){ const o=findObjectAt(x,z); if(o) showInspector(o); else hideInspector(); return; }
+  if(!tool||tool==='inspect'){ const ag=pickAgent(cx,cy); if(ag){ showInspector({kind:'guest',o:ag}); return; } const o=findObjectAt(x,z); if(o) showInspector(o); else hideInspector(); return; }
   if(tool==='bulldoze'){ const o=findObjectAt(x,z); if(o) demolish(o); return; }
   if(tool.startsWith('b:')){ const type=tool.slice(2), c=checkBuilding(type,x,z,toolRot); if(!c.ok){ toast('✖ '+c.why); return; }
     S.money-=c.cost; const b=addBuilding(type,x,z,toolRot,c.y); pushUndo('building',b,c.cost); addMsg(`🏗️ Built ${BLD[type].name} (${fmt(c.cost)}${c.earth>500?`, incl. ${fmt(c.earth)} earthworks`:''}).`); afterBuild(); return; }
@@ -1777,6 +1888,20 @@ function undo(){
 function showInspector(o){
   selected=o; const el=$('#inspector'); el.classList.remove('hidden'); let h='';
   const D=dateOf(S.day);
+  if(o.kind==='guest'){ const a=o.o, p=personaOf(a), T=S.today, sk=agentMode==='ski'?SEG[a.skill||'int']:null;
+    const rv=reviewFor(T?.satParts,T?.sat??.6,p.pick,p.mood+(sk&&T?.segA?(T.segA[a.skill||'int']-.6)*.25:0));
+    h=`<h3>👥 ${p.name} <span style="color:var(--muted);font-weight:400">· from ${p.home}</span></h3>
+      <div class="kv"><span>Visiting</span><span>${p.party}</span></div>
+      <div class="kv"><span>Stay</span><span>${p.ovn?`${p.nights} nights in the village`:'Day trip'}</span></div>
+      ${sk?`<div class="kv"><span>Level</span><span>${sk.icon} ${sk.name.replace(/s$/,'')}</span></div>`:''}
+      <div class="kv"><span>Right now</span><span>${guestDoing(a)}</span></div>
+      <div class="kv"><span>Lift rides so far</span><span>${a.rides||0}</span></div>
+      <div class="card2" style="margin-top:10px"><div class="top">${starsHTML(rv.stars)}</div><p style="color:var(--fg);font-style:italic;margin-top:6px">“${rv.text}”</p></div>
+      <div class="row"><button id="iFollow" class="${followA===a?'on':''}">${followA===a?'Following':'Follow with camera'}</button><button id="iClose">Done</button></div>`;
+    el.innerHTML=h; selRing.visible=false;
+    $('#iFollow').onclick=()=>{ followA=followA===a?null:a; showInspector(o); };
+    $('#iClose').onclick=()=>{ followA=null; hideInspector(); };
+    return; }
   if(o.kind==='lift'){ const l=o.o,d=LIFTS[l.type];
     h=`<h3>${d.icon} ${l.name} <span style="color:var(--muted);font-weight:400">· ${d.name}</span></h3>
     <div class="kv"><span>Status</span><span class="${l.running?'pos':'neg'}">${l.broken>0?'Broken down':l.closed?'Closed by you':l.running?'Running':'Not running'}</span></div>
@@ -1832,7 +1957,7 @@ function showInspector(o){
   else { cx=o.o.x; cz=o.o.z; r=(o.o.r||5)+4; }
   drawRing(selRing,cx,cz,r); selRing.visible=true;
 }
-function hideInspector(){ selected=null; $('#inspector').classList.add('hidden'); selRing.visible=false; }
+function hideInspector(){ selected=null; followA=null; $('#inspector').classList.add('hidden'); selRing.visible=false; }
 
 function upgradeInfo(l,t){
   const info=liftInfo(t,{x:l.ax,z:l.az},{x:l.bx,z:l.bz}); const cost=Math.round(Math.max(info.cost*.25,info.cost-liftValue(l)*.5));
@@ -1869,7 +1994,8 @@ function renderSide(){
   if(!S) return; const el=$('#sideBody'); const C=caps(), T=S.today;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===sideTab));
   if(sideTab==='news'){ el.innerHTML=S.msgs.map(m=>`<div class="msg ${m.type}"><span class="d">${m.d}</span>${m.t}</div>`).join('')||'<p style="color:var(--muted)">No news yet.</p>'; return; }
-  if(sideTab==='goals'){ el.innerHTML=`<p style="color:var(--muted);margin-top:0">Complete goals to earn bonus cash. Your career has no end — see how far you can take it.</p>`+GOALS.map(g=>{ const d=S.goalsDone.includes(g.id); return `<div class="goal ${d?'done':''}"><span>${d?'✅':'⬜'}</span><span style="flex:1">${g.t}</span><span style="color:var(--warn)">${fmt(g.r)}</span></div>`; }).join(''); return; }
+  if(sideTab==='goals'){ const sc=S.scenario&&SCENARIOS.find(x=>x.id===S.scenario.id), dl=sc&&dateOf(S.scenario.deadline);
+    el.innerHTML=(sc?`<div class="card2" style="border-color:rgba(240,168,104,.4);margin-top:0"><div class="top"><b>${sc.icon} ${sc.name}</b><span class="${S.scenario.done==='won'?'pos':S.scenario.done==='lost'?'neg':''}">${S.scenario.done==='won'?'Completed':S.scenario.done==='lost'?'Out of time':'In progress'}</span></div><p><b style="color:var(--fg)">Goal:</b> ${sc.goal}</p><p>${sc.prog()}</p><p>Deadline: end of year ${sc.years}${S.scenario.done?'':` · ${fint(Math.max(0,S.scenario.deadline-S.day))} days left`}</p></div>`:'')+`<p style="color:var(--muted);margin-top:0">Complete goals to earn bonus cash. Your career has no end — see how far you can take it.</p>`+GOALS.map(g=>{ const d=S.goalsDone.includes(g.id); return `<div class="goal ${d?'done':''}"><span>${d?'✅':'⬜'}</span><span style="flex:1">${g.t}</span><span style="color:var(--warn)">${fmt(g.r)}</span></div>`; }).join(''); return; }
   if(sideTab==='money'){
     const r=T?T.rev:{}, e=T?T.exp:{};
     el.innerHTML=`
@@ -1928,10 +2054,28 @@ function renderSide(){
       <div class="kv"><span>Services</span><span>${C.amen.size}/8 kinds</span></div>
       ${sp?`<div class="sec">Guest satisfaction today: ${Math.round(T.sat*100)}%</div>`+Object.entries(sp).map(([k,v])=>`<div class="kv"><span>${k[0].toUpperCase()+k.slice(1)}</span><span class="${v>.7?'pos':v<.4?'neg':''}">${Math.round(v*100)}%</span></div>`).join(''):''}
       ${T&&T.seg?`<div class="sec">Skiers today by level</div>`+Object.keys(SEG).map(k=>`<div class="kv"><span>${SEG[k].icon} ${SEG[k].name}</span><span>${fint(T.seg[k])} · terrain ${Math.round((T.segA?T.segA[k]:0)*100)}%</span></div>`).join('')+`<p style="color:var(--muted);margin:3px 0">Terrain % = how well your open pistes suit each level. Beginners want green, intermediates blue/red, experts red/black.</p>`:''}
+      ${S.reviews?.length?`<div class="sec">Latest guest reviews</div>`+S.reviews.slice(0,6).map(r=>`<div class="card2"><div class="top"><span>${starsHTML(r.stars)}</span><span style="color:var(--dim);font-size:11px">${r.d}</span></div><p style="color:var(--fg);font-style:italic">“${r.text}”</p><p style="margin:0">${r.name} · ${r.home}</p></div>`).join('')+'<p style="color:var(--muted);font-size:12px;margin:3px 0">Tip: with the Inspect tool, click any skier or hiker to meet them.</p>':''}
       <div class="sec">Pistes (${km.toFixed(1)} km)</div>
       ${S.pistes.map(p=>`<div class="kv"><span><span style="color:#${(p.diff==='black'?0xdddddd:DIFF[p.diff].c).toString(16).padStart(6,'0')}">●</span> ${p.name}</span><span class="${p.open?'pos':''}">${p.open?'open':'closed'} · ${Math.round(p.depth||0)} cm</span></div>`).join('')||'<p style="color:var(--muted)">None yet</p>'}
       <div class="sec">Lifts</div>
       ${S.lifts.map(l=>`<div class="kv"><span>${LIFTS[l.type].icon} ${l.name}</span><span class="${l.running?((l.wait||0)>15?'neg':'pos'):''}">${l.running?Math.round(l.wait||0)+' min wait':'stopped'} · ${Math.round(l.cond??100)}%</span></div>`).join('')||'<p style="color:var(--muted)">None yet</p>'}`;
+  }
+
+  if(sideTab==='staff'){
+    const sn=S.staffNow||staffTick(T?.mode||'off',C), m=Math.round(S.morale), mc=m>=60?'#5ed39a':m>=35?'#f3c26b':'#ff7a6e';
+    let h=`<div class="kv"><span>Staff morale</span><b style="color:${mc}">${m}%</b></div><div class="bar"><i style="width:${m}%;background:${mc}"></i></div>
+      <p style="color:var(--muted);margin:6px 0 2px;font-size:12px">${m>=60?'The team is happy and working at full speed.':m>=35?'Grumbling in the staff room. Efficiency is slipping.':'Morale is collapsing. Expect resignations — and maybe a strike.'}</p>
+      <div class="sec">Wages · ${Math.round(S.wageLvl*100)}% of the going rate</div><input type="range" id="rWage" min="80" max="140" step="5" value="${Math.round(S.wageLvl*100)}">
+      <label class="kv" style="cursor:pointer"><span>Hire and lay off automatically</span><input type="checkbox" id="cAuto" ${S.autoStaff?'checked':''}></label>
+      <div class="sec">Team</div>`;
+    for(const k in ROLES){ const r=ROLES[k], need=sn.need[k], have=S.staff[k], cv=sn.cov[k];
+      h+=`<div class="card2"><div class="top"><b>${r.icon} ${r.name}</b><span class="${cv>=.95?'pos':cv>=.7?'':'neg'}">${have} / ${need} needed</span></div><p>${r.desc}</p>
+        <div class="top"><span style="color:var(--muted);font-size:12px">${fmt(r.wage*S.wageLvl*(S.costIdx||1))}/day each · ${Math.round(cv*100)}% covered</span>${S.autoStaff?'':`<span style="display:flex;gap:4px"><button data-st="${k}" data-d="-1">−</button><button data-st="${k}" data-d="1">+</button><button data-st="${k}" data-d="5">+5</button></span>`}</div></div>`; }
+    h+=`<div class="kv" style="margin-top:8px"><span>Total payroll</span><b>${fmt(sn.wages)}/day</b></div><p style="color:var(--muted);font-size:12px;margin:4px 0">Each new hire costs ${fmt(600*(S.costIdx||1))} to recruit. In autumn and spring most seasonal staff are laid off.</p>`;
+    el.innerHTML=h;
+    $('#rWage').onchange=e=>{ S.wageLvl=+e.target.value/100; staffTick(T?.mode||'off',C); renderSide(); };
+    $('#cAuto').onchange=e=>{ S.autoStaff=e.target.checked; renderSide(); };
+    el.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{ const k=b.dataset.st, d=+b.dataset.d; if(d>0){ const c=600*d*(S.costIdx||1); if(S.money<c) return; S.money-=c; S.year.exp+=c; } S.staff[k]=Math.max(0,S.staff[k]+d); S.staffNow=null; updateHUD(); renderSide(); });
   }
   if(sideTab==='events'){
     const D=dateOf(S.day);
@@ -2066,6 +2210,8 @@ function ensureState(){
   S.costIdx??=1; S.passPrice??=450; S.passHolders??=0; S.booked??={}; S.active??={}; S.campaigns??={}; S.avy??=1; S.fresh3??=0; S.avyControl??=false; S.winterType??='normal';
   S.rivals??=makeRivals(); S.record??={ski:0,summer:0}; S.record.passes??=0; S.record.events??=0;
   for(const l of S.lifts){ l.cond??=100; l.q=l.q||[]; }
+  S.wageLvl??=1; S.morale??=66; S.autoStaff??=true; S.reviews??=[];
+  if(!S.staff){ const D=dateOf(S.day); S.staff=staffNeed(isSki(D)?'ski':isSummer(D)?'summer':'off'); }
 }
 function clearWorld(){ document.querySelectorAll('#badges .badge').forEach(e=>e.remove());  while(world.children.length) world.remove(world.children[0]); agents=[]; agentMode='none'; agentMesh.count=0; hideInspector(); }
 
@@ -2090,19 +2236,21 @@ async function previewRegion(r){ const tk=++previewToken; S=null; clearWorld(); 
 function beginFounding(){
   $('#title').classList.add('hidden'); menuMode=false; founding=true;
   const b=$('#banner'); b.classList.remove('hidden'); b.innerHTML=`<b>${R.name}</b> — click a flat spot on the valley floor to found your village.<br><span style="color:var(--muted)">Lower is warmer and easier to reach; higher has better snow. Contour lines are every 50 m; the bright area is your land concession.</span> <button id="bBackR" style="margin-left:8px">Back</button>`;
-  $('#bBackR').onclick=()=>{ founding=false; applyOverlays(); ringLine.visible=false; b.classList.add('hidden'); hideTip(); $('#title').classList.remove('hidden'); menuMode=true; showRegions(); };
+  $('#bBackR').onclick=()=>{ pendingScenario=null; founding=false; applyOverlays(); ringLine.visible=false; b.classList.add('hidden'); hideTip(); $('#title').classList.remove('hidden'); menuMode=true; showRegions(); };
   controls.autoRotate=false; applyOverlays(); flyTo(0,0,1500);
 }
 function startCareer(x,z){
   founding=false; $('#banner').classList.add('hidden'); ringLine.visible=false; hideTip(); applyOverlays();
   S={regionId:R.id,village:{x,z},money:R.money,day:0,rep:50,ticket:42,summerTicket:22,snowmaking:true,loan:0,snow:initSnow(),anom:0,wx:{prec:0,T:12,type:'sun',fresh:0},
      lifts:[],pistes:[],buildings:[],cannons:[],goalsDone:[],nextId:1,negDays:0,record:{ski:0,summer:0},season:emptyStats('Autumn'),year:emptyStats('Year 1'),lastYear:null,bestYearProfit:0,hist:[],msgs:[],today:null,tut:0};
+  const sc=pendingScenario; pendingScenario=null; AUTOKEY=sc?SCENKEY:SAVEKEY;
+  if(sc){ S.scenario={id:sc.id,deadline:sc.years*365}; if(sc.money) S.money=sc.money; if(sc.loan) S.loan=sc.loan; if(sc.dry) S.winterType='dry'; S.tut=null; }
   ensureState(); undoStack.length=0;
   S.villageAlt=altAt(x,z); S.wx.T=tempAt(S.villageAlt);
   addBuilding('hall',x,z,0,H(x,z)); clearTrees((a,c)=>Math.hypot(a-x,c-z)<12);
   addMsg(`🏛️ You founded your village at ${fint(S.villageAlt)} m in ${R.name}. Welcome, director!`,'good');
   addMsg('🍂 It is autumn. You have until December to build a lift, pistes and somewhere for guests to park or sleep.');
-  enterGame(); helpModal(); saveGame(true);
+  enterGame(); if(sc){ addMsg(`🎯 Scenario: ${sc.name}. Goal: ${sc.goal} within ${sc.years} years.`,'good'); openModal(`<h2>${sc.icon} ${sc.name}</h2><p>${sc.desc}</p><p><b>Goal:</b> ${sc.goal} by the end of year ${sc.years}.</p><p style="color:var(--muted)">Track your progress in the Goals tab.</p><div style="text-align:right"><button class="primary" id="mClose">Let's go</button></div>`); $('#mClose').onclick=closeModal; } else helpModal(); saveGame(true);
 }
 function enterGame(){
   menuMode=false; ['#top','#tools','#side'].forEach(s=>$(s).classList.remove('hidden')); $('#title').classList.add('hidden');
@@ -2116,7 +2264,7 @@ function flyTo(x,z,dist){ const y=H(x,z); fly={t:0,from:controls.target.clone(),
 
 // ================= events =================
 let downPos=null;
-canvas.addEventListener('pointerdown',e=>{ downPos={x:e.clientX,y:e.clientY,b:e.button}; });
+canvas.addEventListener('pointerdown',e=>{ downPos={x:e.clientX,y:e.clientY,b:e.button}; if(e.button===2) followA=null; });
 canvas.addEventListener('pointerup',e=>{ if(downPos&&downPos.b===0&&Math.hypot(e.clientX-downPos.x,e.clientY-downPos.y)<6&&!menuMode) onClick(e.clientX,e.clientY); downPos=null; });
 canvas.addEventListener('pointermove',e=>{ lastMouse={x:e.clientX,y:e.clientY}; if(menuMode){ hideTip(); return; } hover=pickTerrain(e.clientX,e.clientY); if(!hover){ hideTip(); ghost.visible=false; return; } updatePreview(); });
 canvas.addEventListener('pointerleave',()=>{ hideTip(); });
@@ -2155,6 +2303,7 @@ function confirmReplace(key,go){
 }
 $('#bNew').onclick=()=>confirmReplace(SAVEKEY,()=>{ pendingScenario=null; previewRegion(chosenRegion); showRegions(); });
 $('#bBack').onclick=showTitle;
+$('#bScen').onclick=scenariosModal;
 $('#bPick').onclick=beginFounding;
 $('#bContinue').onclick=async()=>{ if(await loadGame()){ controls.autoRotate=false; enterGame(); toast('Welcome back!'); } };
 addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
@@ -2170,7 +2319,8 @@ function loop(now){
   if((kx||kz)&&!menuMode){ const f=new THREE.Vector3(); camera.getWorldDirection(f); f.y=0; f.normalize(); const r=new THREE.Vector3(-f.z,0,f.x); const sp=camera.position.distanceTo(controls.target)*dt*.9;
     const mv=f.multiplyScalar(-kz*sp).add(r.multiplyScalar(kx*sp)); controls.target.add(mv); camera.position.add(mv); }
   { const tr=Math.hypot(controls.target.x,controls.target.z); if(tr>PLAY_R){ const f=PLAY_R/tr, dx=controls.target.x*(f-1), dz=controls.target.z*(f-1); controls.target.x+=dx; controls.target.z+=dz; camera.position.x+=dx; camera.position.z+=dz; } }
-  controls.target.y=lerp(controls.target.y,H(controls.target.x,controls.target.z),.05);
+  if(followA&&S&&agents.includes(followA)){ const dx=(followA.x-controls.target.x)*.08, dz=(followA.z-controls.target.z)*.08; controls.target.x+=dx; controls.target.z+=dz; camera.position.x+=dx; camera.position.z+=dz; } else if(followA) followA=null;
+  controls.target.y=lerp(controls.target.y,followA?(followA.y??H(controls.target.x,controls.target.z)):H(controls.target.x,controls.target.z),.05);
   controls.update();
   if(S&&!menuMode&&speed>0&&$('#modal').classList.contains('hidden')){ acc+=dt; if(acc>=DAYLEN[speed]){ acc=0; simulateDay(); } }
   if(S){
@@ -2192,7 +2342,7 @@ function loop(now){
 controls.autoRotate=true; controls.autoRotateSpeed=.3; camera.position.set(0,1100,1500);
 requestAnimationFrame(loop);
 loadTerrain(chosenRegion).then(()=>{ updateVisuals(); $('#loading').remove(); showTitle(); });
-window.__game={autoRoute,regradePlan,regradePiste,exportSave,saveData,get undoStack(){return undoStack;},undo,doUpgrade,upgradeInfo,EVENTS,CAMPAIGNS,saveGame,loadGame,get tod(){return tod;},set tod(v){tod=v;},scene,get trees(){return trees;},treeCones,treeSnow,Hany,loadTerrain,REGIONS,TU,get S(){return S;},simulateDay,setTool,onClick,pickTerrain,H,startCareer,R:()=>R,camera,controls,analyzePiste,liftInfo,addLift,addPiste,afterBuild,addBuilding,checkBuilding,flyTo,set speed(v){speed=v;}};
+window.__game={staffNeed,staffTick,personaOf,reviewFor,pickAgent,SCENARIOS,scenariosModal,get agents(){return agents;},autoRoute,regradePlan,regradePiste,exportSave,saveData,get undoStack(){return undoStack;},undo,doUpgrade,upgradeInfo,EVENTS,CAMPAIGNS,saveGame,loadGame,get tod(){return tod;},set tod(v){tod=v;},scene,get trees(){return trees;},treeCones,treeSnow,Hany,loadTerrain,REGIONS,TU,get S(){return S;},simulateDay,setTool,onClick,pickTerrain,H,startCareer,R:()=>R,camera,controls,analyzePiste,liftInfo,addLift,addPiste,afterBuild,addBuilding,checkBuilding,flyTo,set speed(v){speed=v;}};
 </script>
 <script>
 setTimeout(()=>{ const l=document.getElementById('loading'); if(l) l.textContent='Could not load the 3D engine. Check your internet connection and reload.'; },15000);
