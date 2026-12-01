@@ -40,7 +40,13 @@ button:disabled{opacity:.35;cursor:default;transform:none}
 .speed button{width:30px;height:26px;border-radius:8px}
 .speed button .i{width:14px;height:14px}
 .speed button.on{background:rgba(240,168,104,.2);color:var(--accent2);border-color:transparent}
-#tools{top:66px;left:12px;width:214px;max-height:calc(100vh - 82px);overflow:auto;padding:6px 8px 10px}
+#bBuild{position:absolute;top:66px;left:12px;z-index:2;height:40px;padding:0 16px 0 12px;font-size:13.5px;font-weight:600;border-radius:12px;background:linear-gradient(180deg,rgba(24,31,44,.85),var(--panel));backdrop-filter:blur(18px);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+#bBuild .i{width:18px;height:18px;color:var(--accent)}
+#bBuild .chev{width:14px;height:14px;color:var(--muted);transition:transform .2s}
+body.tools-open #bBuild .chev{transform:rotate(180deg)}
+#bBuild.on{border-color:rgba(240,168,104,.55);color:var(--accent2)}
+body:not(.tools-open) #tools{display:none}
+#tools{top:114px;left:12px;width:214px;max-height:calc(100vh - 130px);overflow:auto;padding:6px 8px 10px}
 #tools h4{margin:12px 4px 6px;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.12em;color:var(--dim)}
 #tools h4:first-child{margin-top:6px}
 .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px}
@@ -52,17 +58,20 @@ button:disabled{opacity:.35;cursor:default;transform:none}
 .tbtn.on{background:rgba(240,168,104,.13);border-color:rgba(240,168,104,.5)}
 .tbtn.on .ic{color:var(--accent)}
 .tbtn.on small{color:#d5a479}
-#toolinfo{left:240px;bottom:14px;max-width:440px;padding:12px 14px}
+#toolinfo{left:12px;bottom:14px;max-width:440px;padding:12px 14px}
 #toolinfo h3,#inspector h3{margin:0 0 6px;font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap;letter-spacing:-.01em}
 #toolinfo h3 .i,#inspector h3 .i{color:var(--accent);width:19px;height:19px}
 #toolinfo p{margin:4px 0;color:var(--muted);line-height:1.45}
 #toolinfo .row{display:flex;gap:6px;margin-top:10px}
+body:not(.side-open) #sideBody{display:none}
+body:not(.side-open) .tabs{border-bottom:none}
 #side{top:66px;right:12px;width:330px;max-height:calc(100vh - 82px);display:flex;flex-direction:column;overflow:hidden}
 .tabs{display:flex;padding:4px;gap:2px;border-bottom:1px solid var(--line);background:rgba(0,0,0,.12)}
 .tabs button{flex:1;flex-direction:column;gap:3px;border:none;border-radius:9px;background:none;padding:7px 1px 6px;font-size:10.5px;font-weight:500;color:var(--muted)}
 .tabs button .i{width:17px;height:17px}
 .tabs button:hover{background:rgba(255,255,255,.05);color:var(--fg)}
 .tabs button.on{color:var(--accent2);background:rgba(240,168,104,.12)}
+.tabs button.ping{position:relative}.tabs button.ping:after{content:'';position:absolute;top:6px;right:14px;width:7px;height:7px;border-radius:50%;background:var(--accent)}
 #sideBody{overflow:auto;padding:12px 14px;flex:1}
 .msg{padding:8px 0;border-bottom:1px solid var(--line);line-height:1.45;color:#d6dde6}
 .msg .d{display:block;color:var(--dim);font-size:10.5px;margin-bottom:1px;text-transform:uppercase;letter-spacing:.06em}
@@ -86,7 +95,7 @@ input[type=checkbox]{accent-color:var(--accent)}
 .seg{display:flex;gap:2px;padding:2px;border-radius:10px;background:rgba(0,0,0,.25);border:1px solid var(--line);margin:4px 0 6px}
 .seg button{flex:1;padding:5px 4px;font-size:11.5px;border:none;background:none;border-radius:8px;color:var(--muted)}
 .seg button.on{background:rgba(240,168,104,.18);color:var(--accent2)}
-#legend{left:240px;top:66px;padding:7px 12px;font-size:11.5px;max-width:calc(100vw - 600px);color:#d0d7e0}
+#legend{left:50%;transform:translateX(-50%);top:66px;padding:7px 12px;font-size:11.5px;max-width:calc(100vw - 600px);color:#d0d7e0}
 #legend b{font-weight:600;font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-right:2px}
 #legend #lgSlope{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
 #legend .lg{display:flex;align-items:center;gap:6px}#legend i{width:12px;height:12px;border-radius:3px;display:inline-block;box-shadow:0 0 0 1px rgba(255,255,255,.2) inset}
@@ -144,7 +153,7 @@ canvas#spark{width:100%;height:60px;display:block;margin:8px 0}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol><symbol id="i-check-c" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.3l2.6 2.6 5-5.2"/></symbol><symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol><symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M9.5 4.2l2.5 2 2.5-2M9.5 19.8l2.5-2 2.5 2M4.6 10.3l3.1-.5-1.1-3M19.4 13.7l-3.1.5 1.1 3M4.6 13.7l3.1.5-1.1 3M19.4 10.3l-3.1-.5 1.1-3"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.3 6.3 0 0 0 10.5 10.5z"/></symbol><symbol id="i-cloud-sun" viewBox="0 0 24 24"><path d="M12 2v2M4.9 4.9l1.4 1.4M20 12h2M19.1 4.9l-1.4 1.4M15.9 12.6a4 4 0 0 0-5.9-4.1"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6z"/></symbol><symbol id="i-cloud-snow" viewBox="0 0 24 24"><path d="M20 17.6A5 5 0 0 0 18 8h-1.3A8 8 0 1 0 4 16.2"/><path d="M8 16h.01M8 20h.01M12 18h.01M12 22h.01M16 16h.01M16 20h.01" stroke-width="2.4"/></symbol><symbol id="i-cloud-rain" viewBox="0 0 24 24"><path d="M20 17.6A5 5 0 0 0 18 8h-1.3A8 8 0 1 0 4 16.2"/><path d="M16 14v6M8 14v6M12 16v6"/></symbol><symbol id="i-wind" viewBox="0 0 24 24"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2.5M9.6 4.6A2 2 0 1 1 11 8H2.5M12.6 19.4A2 2 0 1 0 14 16H2.5"/></symbol><symbol id="i-mountain" viewBox="0 0 24 24"><path d="M2.5 20 9 8.5l3.4 5.8 2.6-4.1L21.5 20z"/><path d="M6.9 12.2 9 10.6l1.7 1.6"/></symbol><symbol id="i-leaf" viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10z"/><path d="M2.5 21c0-3 1.9-5.4 5.1-6 2.4-.5 4.9-2 5.9-3"/></symbol><symbol id="i-tulip" viewBox="0 0 24 24"><path d="M12 21v-8"/><path d="M12 13c-3 0-5-2-5-5.5V4l2.5 2L12 3.5 14.5 6 17 4v3.5c0 3.5-2 5.5-5 5.5z"/><path d="M12 18.5c-2 0-4-1.3-5-3.3M12 18.5c2 0 4-1.3 5-3.3"/></symbol><symbol id="i-save" viewBox="0 0 24 24"><path d="M15.2 3.5a2 2 0 0 1 1.4.6l3.3 3.3a2 2 0 0 1 .6 1.4V18.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z"/><path d="M16.5 20.5v-6a1 1 0 0 0-1-1h-7a1 1 0 0 0-1 1v6M7.5 3.5V7a1 1 0 0 0 1 1h6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 19.5h16a1.5 1.5 0 0 0 1.5-1.5V8.5A1.5 1.5 0 0 0 20 7h-7.6a1.5 1.5 0 0 1-1.3-.7L10 4.7A1.5 1.5 0 0 0 8.7 4H4a1.5 1.5 0 0 0-1.5 1.5V18A1.5 1.5 0 0 0 4 19.5z"/></symbol><symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></symbol><symbol id="i-tent" viewBox="0 0 24 24"><path d="M2.5 20 12 4l9.5 16zM12 4v2.5M8.5 20l3.5-6.5 3.5 6.5"/><path d="M12 4l3-1.5"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M3.5 3.5v17h17"/><path d="M8 16.5v-5M12.5 16.5v-9M17 16.5v-7"/></symbol><symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></symbol><symbol id="i-news" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h10A1.5 1.5 0 0 1 17 5.5V19a1.5 1.5 0 0 0 1.5 1.5H6A2 2 0 0 1 4 18.5z"/><path d="M17 9h2.5a1 1 0 0 1 1 1v9a1.5 1.5 0 0 1-3 0M7.5 8h6M7.5 12h6M7.5 16h4"/></symbol><symbol id="i-euro" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.3 8.7A4.2 4.2 0 0 0 9 12a4.2 4.2 0 0 0 6.3 3.3M7.6 10.8h5M7.6 13.2h5"/></symbol><symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 20.5h18M4 10h16M12 3.5 20.5 8h-17zM6.5 10v7.5M10 10v7.5M14 10v7.5M17.5 10v7.5"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M16 4.6a3.5 3.5 0 0 1 0 6.8M21.5 20v-1a5 5 0 0 0-3.5-4.8"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17h.01" /></symbol><symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-daynight" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></symbol><symbol id="i-vol" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol><symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></symbol><symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4.9c0 1.9-2.7 2.6-2.7 2.6M12 16.5h.01"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.9" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L8.7 4.5a.8.8 0 0 0-1.2.7z" fill="currentColor" stroke="none"/></symbol><symbol id="i-ff" viewBox="0 0 24 24"><path d="M3 6.2v11.6a.7.7 0 0 0 1.1.6l8-5.8a.7.7 0 0 0 0-1.2l-8-5.8a.7.7 0 0 0-1.1.6zM12 6.2v11.6a.7.7 0 0 0 1.1.6l8-5.8a.7.7 0 0 0 0-1.2l-8-5.8a.7.7 0 0 0-1.1.6z" fill="currentColor" stroke="none"/></symbol><symbol id="i-fff" viewBox="0 0 24 24"><path d="M1.5 7v10l6-5zM8.5 7v10l6-5zM15.5 7v10l6-5z" fill="currentColor" stroke="none" stroke-linejoin="round"/></symbol><symbol id="i-piste" viewBox="0 0 24 24"><path d="M7 3c6 1.5 7 4.5 2.5 7.2S6.5 16 12 17.5s7 2.5 8 3.5"/><path d="M3.5 21h5"/></symbol><symbol id="i-parking" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M9.5 17V7.5H13a2.8 2.8 0 0 1 0 5.6H9.5"/></symbol><symbol id="i-contour" viewBox="0 0 24 24"><path d="M3 7.5c3-2 5.5 1 8.5-.8S16.5 5 21 7M3 12.2c3-2 6 1.8 9 .1s6-2 9 0M3 17c3-2 5.5 1 8.5-.8s5-1.6 9.5.3"/></symbol><symbol id="i-slope" viewBox="0 0 24 24"><path d="M3 20h18V6z"/><path d="M8.6 20a5.5 5.5 0 0 0-1.3-3.5"/></symbol><symbol id="i-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20.5 20.5 16 16"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6.5h16M9 6.5V4.5h6v2M6.5 6.5l1 13.5h9l1-13.5M10 10.5v6M14 10.5v6"/></symbol><symbol id="i-crane" viewBox="0 0 24 24"><path d="M5 21V4M3 21h5M5 4h15M5 4l4 4M9 4v4M17 4v6"/><rect x="15" y="10" width="4" height="3"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></symbol><symbol id="i-megaphone" viewBox="0 0 24 24"><path d="M3.5 10v4a1 1 0 0 0 1 1h2.5l7 4.5v-15L7 9H4.5a1 1 0 0 0-1 1z"/><path d="M17.5 9a4 4 0 0 1 0 6M7.5 15l1.2 5h2.3l-.9-4"/></symbol><symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M11 3.5l1.9 4.8 4.8 1.9-4.8 1.9L11 16.9l-1.9-4.8-4.8-1.9 4.8-1.9z"/><path d="M18.5 15l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></symbol><symbol id="i-ticket" viewBox="0 0 24 24"><path d="M2.5 9a3 3 0 0 1 0 6v2a1.5 1.5 0 0 0 1.5 1.5h16a1.5 1.5 0 0 0 1.5-1.5v-2a3 3 0 0 1 0-6V7A1.5 1.5 0 0 0 20 5.5H4A1.5 1.5 0 0 0 2.5 7z"/><path d="M14 5.5v2M14 16.5v2M14 11v2"/></symbol><symbol id="i-cross" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M12 8v8M8 12h8"/></symbol><symbol id="i-grad" viewBox="0 0 24 24"><path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6 11.3v4.5c3.3 2.6 8.7 2.6 12 0v-4.5M22 9.5v5"/></symbol><symbol id="i-tbar" viewBox="0 0 24 24"><path d="M2.5 7.5 21.5 3.5M12 5.5V15M8.5 15h7"/><path d="M3 21l18-6.5"/></symbol><symbol id="i-chair" viewBox="0 0 24 24"><path d="M2.5 6.5 21.5 2.5M12 4.5v4.5"/><path d="M8 9h8M8 9v6.5h9M8 15.5 7 19M17 15.5V19"/></symbol><symbol id="i-chair6" viewBox="0 0 24 24"><path d="M2.5 6.5 21.5 2.5M12 4.5V8"/><path d="M6.5 14a5.5 5.5 0 0 1 11 0"/><path d="M6.5 14v3.5h11V14M9 17.5V20M15 17.5V20"/></symbol><symbol id="i-gondola" viewBox="0 0 24 24"><path d="M2.5 6.5 21.5 2.5M12 4.5V8"/><rect x="6.5" y="8" width="11" height="12" rx="2.5"/><path d="M6.5 13h11"/></symbol><symbol id="i-hall" viewBox="0 0 24 24"><path d="M3 20.5h18M3.5 10 12 4.5l8.5 5.5M5.5 10v10.5M18.5 10v10.5M9.5 20.5V15h5v5.5"/><circle cx="12" cy="10.5" r="1.6"/></symbol><symbol id="i-chalet" viewBox="0 0 24 24"><path d="M2.5 11.5 12 4l9.5 7.5M5 9.5v11h14v-11M10 20.5v-5h4v5"/></symbol><symbol id="i-hotel" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M9 7.5h.01M12 7.5h.01M15 7.5h.01M9 11h.01M12 11h.01M15 11h.01M9 14.5h.01M15 14.5h.01" stroke-width="2.3"/><path d="M10.5 20.5v-3.5h3v3.5"/></symbol><symbol id="i-crown" viewBox="0 0 24 24"><path d="M3 19h18M3.5 16 2.5 7.5l5 4L12 5l4.5 6.5 5-4-1 8.5z"/></symbol><symbol id="i-food" viewBox="0 0 24 24"><path d="M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17 21V3c-2 1-3.5 3.5-3.5 7 0 2.6 1.5 4 3.5 4"/></symbol><symbol id="i-skis" viewBox="0 0 24 24"><path d="M4.5 17.5 16.8 4.2a1.6 1.6 0 0 1 2.3 2.2L6.8 19.7M8 20.5l12.8-13"/><path d="M6.5 5.5l12 14"/></symbol><symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1 12.5H6z"/><path d="M9 10.5V6.5a3 3 0 0 1 6 0v4"/></symbol><symbol id="i-beer" viewBox="0 0 24 24"><path d="M5 8h10v11a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 5 19z"/><path d="M15 10.5h2.5a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5H15M8.3 11.5v6M11.7 11.5v6M5 8a2.4 2.4 0 0 1 2-3.6A3 3 0 0 1 12.3 4 2.4 2.4 0 0 1 15 8"/></symbol><symbol id="i-snowcat" viewBox="0 0 24 24"><rect x="2.5" y="15" width="16" height="5.5" rx="2.75"/><path d="M5 15v-4h7.5l2.5 4M11.5 11V8H8M18.5 14l3-3.5M6 17.7h.01M10.5 17.7h.01M15 17.7h.01"/></symbol><symbol id="i-pool" viewBox="0 0 24 24"><path d="M2.5 15.5c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1 3-1.3M2.5 20c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1 3-1.3"/><path d="M8.5 13V5.5a2 2 0 0 1 4 0M15.5 12V5.5a2 2 0 0 0-3 0M8.5 9h7"/></symbol><symbol id="i-ropes" viewBox="0 0 24 24"><path d="M6 3.5 2.5 11h7zM6 11v10M18 3.5 14.5 11h7zM18 11v10"/><path d="M6 8.5c4 3 8 3 12 0M8.5 10.5v2.5M15.5 10.5v2.5"/></symbol><symbol id="i-hut" viewBox="0 0 24 24"><path d="M2.5 20.5 12 4l9.5 16.5M7 20.5l5-8.5 5 8.5M2 20.5h20"/></symbol><symbol id="i-bike" viewBox="0 0 24 24"><circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 9 9.5h6.5l3 7M9 9.5l3 7h-6.5M15.5 9.5 14.5 6.5h-2.5"/></symbol><symbol id="i-pine" viewBox="0 0 24 24"><path d="M12 2.5 7 9h2.5L5.5 15h13l-4-6H17zM12 15v6"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V3.5M5 4h13l-2.5 4.5L18 13H5"/></symbol><symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol><symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-8-4.6-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15.4 12 20 12 20z"/></symbol><symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="11.5" rx="1.5"/><path d="M3 9 4.3 4.6l16.2 2.6L21 9M8.5 5.3 9.9 9M14.3 6.2l1.3 2.8"/></symbol><symbol id="i-gem" viewBox="0 0 24 24"><path d="M6 3.5h12l3.5 5L12 20.5 2.5 8.5z"/><path d="M2.5 8.5h19M9.5 3.5 8 8.5l4 12 4-12-1.5-5"/></symbol><symbol id="i-boot" viewBox="0 0 24 24"><path d="M6 3.5h6v8l6.3 2.5A2.5 2.5 0 0 1 20 16.3v2.2H4V5.5a2 2 0 0 1 2-2z"/><path d="M4 15.5h16M12 7.5H9.5M12 10.5H9.5M4 20.5h16"/></symbol><symbol id="i-cannon" viewBox="0 0 24 24"><path d="M7 21h10M12 21v-8.5"/><path d="M9.7 14 6.3 7.9a1 1 0 0 1 .4-1.4l2.6-1.4a1 1 0 0 1 1.3.4l3.5 6.3"/><path d="M16.5 4h.01M19 6.5h.01M18 2.5h.01M20.5 3.5h.01" stroke-width="2.2"/></symbol></defs></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol><symbol id="i-check-c" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.3l2.6 2.6 5-5.2"/></symbol><symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol><symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M9.5 4.2l2.5 2 2.5-2M9.5 19.8l2.5-2 2.5 2M4.6 10.3l3.1-.5-1.1-3M19.4 13.7l-3.1.5 1.1 3M4.6 13.7l3.1.5-1.1 3M19.4 10.3l-3.1-.5 1.1-3"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.3 6.3 0 0 0 10.5 10.5z"/></symbol><symbol id="i-cloud-sun" viewBox="0 0 24 24"><path d="M12 2v2M4.9 4.9l1.4 1.4M20 12h2M19.1 4.9l-1.4 1.4M15.9 12.6a4 4 0 0 0-5.9-4.1"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6z"/></symbol><symbol id="i-cloud-snow" viewBox="0 0 24 24"><path d="M20 17.6A5 5 0 0 0 18 8h-1.3A8 8 0 1 0 4 16.2"/><path d="M8 16h.01M8 20h.01M12 18h.01M12 22h.01M16 16h.01M16 20h.01" stroke-width="2.4"/></symbol><symbol id="i-cloud-rain" viewBox="0 0 24 24"><path d="M20 17.6A5 5 0 0 0 18 8h-1.3A8 8 0 1 0 4 16.2"/><path d="M16 14v6M8 14v6M12 16v6"/></symbol><symbol id="i-wind" viewBox="0 0 24 24"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2.5M9.6 4.6A2 2 0 1 1 11 8H2.5M12.6 19.4A2 2 0 1 0 14 16H2.5"/></symbol><symbol id="i-mountain" viewBox="0 0 24 24"><path d="M2.5 20 9 8.5l3.4 5.8 2.6-4.1L21.5 20z"/><path d="M6.9 12.2 9 10.6l1.7 1.6"/></symbol><symbol id="i-leaf" viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10z"/><path d="M2.5 21c0-3 1.9-5.4 5.1-6 2.4-.5 4.9-2 5.9-3"/></symbol><symbol id="i-tulip" viewBox="0 0 24 24"><path d="M12 21v-8"/><path d="M12 13c-3 0-5-2-5-5.5V4l2.5 2L12 3.5 14.5 6 17 4v3.5c0 3.5-2 5.5-5 5.5z"/><path d="M12 18.5c-2 0-4-1.3-5-3.3M12 18.5c2 0 4-1.3 5-3.3"/></symbol><symbol id="i-save" viewBox="0 0 24 24"><path d="M15.2 3.5a2 2 0 0 1 1.4.6l3.3 3.3a2 2 0 0 1 .6 1.4V18.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z"/><path d="M16.5 20.5v-6a1 1 0 0 0-1-1h-7a1 1 0 0 0-1 1v6M7.5 3.5V7a1 1 0 0 0 1 1h6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 19.5h16a1.5 1.5 0 0 0 1.5-1.5V8.5A1.5 1.5 0 0 0 20 7h-7.6a1.5 1.5 0 0 1-1.3-.7L10 4.7A1.5 1.5 0 0 0 8.7 4H4a1.5 1.5 0 0 0-1.5 1.5V18A1.5 1.5 0 0 0 4 19.5z"/></symbol><symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></symbol><symbol id="i-tent" viewBox="0 0 24 24"><path d="M2.5 20 12 4l9.5 16zM12 4v2.5M8.5 20l3.5-6.5 3.5 6.5"/><path d="M12 4l3-1.5"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M3.5 3.5v17h17"/><path d="M8 16.5v-5M12.5 16.5v-9M17 16.5v-7"/></symbol><symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></symbol><symbol id="i-news" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h10A1.5 1.5 0 0 1 17 5.5V19a1.5 1.5 0 0 0 1.5 1.5H6A2 2 0 0 1 4 18.5z"/><path d="M17 9h2.5a1 1 0 0 1 1 1v9a1.5 1.5 0 0 1-3 0M7.5 8h6M7.5 12h6M7.5 16h4"/></symbol><symbol id="i-euro" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.3 8.7A4.2 4.2 0 0 0 9 12a4.2 4.2 0 0 0 6.3 3.3M7.6 10.8h5M7.6 13.2h5"/></symbol><symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 20.5h18M4 10h16M12 3.5 20.5 8h-17zM6.5 10v7.5M10 10v7.5M14 10v7.5M17.5 10v7.5"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1M16 4.6a3.5 3.5 0 0 1 0 6.8M21.5 20v-1a5 5 0 0 0-3.5-4.8"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17h.01" /></symbol><symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol><symbol id="i-daynight" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></symbol><symbol id="i-vol" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol><symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></symbol><symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4.9c0 1.9-2.7 2.6-2.7 2.6M12 16.5h.01"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.9" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L8.7 4.5a.8.8 0 0 0-1.2.7z" fill="currentColor" stroke="none"/></symbol><symbol id="i-ff" viewBox="0 0 24 24"><path d="M3 6.2v11.6a.7.7 0 0 0 1.1.6l8-5.8a.7.7 0 0 0 0-1.2l-8-5.8a.7.7 0 0 0-1.1.6zM12 6.2v11.6a.7.7 0 0 0 1.1.6l8-5.8a.7.7 0 0 0 0-1.2l-8-5.8a.7.7 0 0 0-1.1.6z" fill="currentColor" stroke="none"/></symbol><symbol id="i-fff" viewBox="0 0 24 24"><path d="M1.5 7v10l6-5zM8.5 7v10l6-5zM15.5 7v10l6-5z" fill="currentColor" stroke="none" stroke-linejoin="round"/></symbol><symbol id="i-piste" viewBox="0 0 24 24"><path d="M7 3c6 1.5 7 4.5 2.5 7.2S6.5 16 12 17.5s7 2.5 8 3.5"/><path d="M3.5 21h5"/></symbol><symbol id="i-parking" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M9.5 17V7.5H13a2.8 2.8 0 0 1 0 5.6H9.5"/></symbol><symbol id="i-contour" viewBox="0 0 24 24"><path d="M3 7.5c3-2 5.5 1 8.5-.8S16.5 5 21 7M3 12.2c3-2 6 1.8 9 .1s6-2 9 0M3 17c3-2 5.5 1 8.5-.8s5-1.6 9.5.3"/></symbol><symbol id="i-slope" viewBox="0 0 24 24"><path d="M3 20h18V6z"/><path d="M8.6 20a5.5 5.5 0 0 0-1.3-3.5"/></symbol><symbol id="i-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20.5 20.5 16 16"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6.5h16M9 6.5V4.5h6v2M6.5 6.5l1 13.5h9l1-13.5M10 10.5v6M14 10.5v6"/></symbol><symbol id="i-crane" viewBox="0 0 24 24"><path d="M5 21V4M3 21h5M5 4h15M5 4l4 4M9 4v4M17 4v6"/><rect x="15" y="10" width="4" height="3"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></symbol><symbol id="i-megaphone" viewBox="0 0 24 24"><path d="M3.5 10v4a1 1 0 0 0 1 1h2.5l7 4.5v-15L7 9H4.5a1 1 0 0 0-1 1z"/><path d="M17.5 9a4 4 0 0 1 0 6M7.5 15l1.2 5h2.3l-.9-4"/></symbol><symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M11 3.5l1.9 4.8 4.8 1.9-4.8 1.9L11 16.9l-1.9-4.8-4.8-1.9 4.8-1.9z"/><path d="M18.5 15l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></symbol><symbol id="i-ticket" viewBox="0 0 24 24"><path d="M2.5 9a3 3 0 0 1 0 6v2a1.5 1.5 0 0 0 1.5 1.5h16a1.5 1.5 0 0 0 1.5-1.5v-2a3 3 0 0 1 0-6V7A1.5 1.5 0 0 0 20 5.5H4A1.5 1.5 0 0 0 2.5 7z"/><path d="M14 5.5v2M14 16.5v2M14 11v2"/></symbol><symbol id="i-cross" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M12 8v8M8 12h8"/></symbol><symbol id="i-grad" viewBox="0 0 24 24"><path d="M2 9.5 12 5l10 4.5-10 4.5z"/><path d="M6 11.3v4.5c3.3 2.6 8.7 2.6 12 0v-4.5M22 9.5v5"/></symbol><symbol id="i-tbar" viewBox="0 0 24 24"><path d="M2.5 7.5 21.5 3.5M12 5.5V15M8.5 15h7"/><path d="M3 21l18-6.5"/></symbol><symbol id="i-chair" viewBox="0 0 24 24"><path d="M2.5 6.5 21.5 2.5M12 4.5v4.5"/><path d="M8 9h8M8 9v6.5h9M8 15.5 7 19M17 15.5V19"/></symbol><symbol id="i-chair6" viewBox="0 0 24 24"><path d="M2.5 6.5 21.5 2.5M12 4.5V8"/><path d="M6.5 14a5.5 5.5 0 0 1 11 0"/><path d="M6.5 14v3.5h11V14M9 17.5V20M15 17.5V20"/></symbol><symbol id="i-gondola" viewBox="0 0 24 24"><path d="M2.5 6.5 21.5 2.5M12 4.5V8"/><rect x="6.5" y="8" width="11" height="12" rx="2.5"/><path d="M6.5 13h11"/></symbol><symbol id="i-hall" viewBox="0 0 24 24"><path d="M3 20.5h18M3.5 10 12 4.5l8.5 5.5M5.5 10v10.5M18.5 10v10.5M9.5 20.5V15h5v5.5"/><circle cx="12" cy="10.5" r="1.6"/></symbol><symbol id="i-chalet" viewBox="0 0 24 24"><path d="M2.5 11.5 12 4l9.5 7.5M5 9.5v11h14v-11M10 20.5v-5h4v5"/></symbol><symbol id="i-hotel" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M9 7.5h.01M12 7.5h.01M15 7.5h.01M9 11h.01M12 11h.01M15 11h.01M9 14.5h.01M15 14.5h.01" stroke-width="2.3"/><path d="M10.5 20.5v-3.5h3v3.5"/></symbol><symbol id="i-crown" viewBox="0 0 24 24"><path d="M3 19h18M3.5 16 2.5 7.5l5 4L12 5l4.5 6.5 5-4-1 8.5z"/></symbol><symbol id="i-food" viewBox="0 0 24 24"><path d="M7 3v18M4.5 3v5a2.5 2.5 0 0 0 5 0V3M17 21V3c-2 1-3.5 3.5-3.5 7 0 2.6 1.5 4 3.5 4"/></symbol><symbol id="i-skis" viewBox="0 0 24 24"><path d="M4.5 17.5 16.8 4.2a1.6 1.6 0 0 1 2.3 2.2L6.8 19.7M8 20.5l12.8-13"/><path d="M6.5 5.5l12 14"/></symbol><symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1 12.5H6z"/><path d="M9 10.5V6.5a3 3 0 0 1 6 0v4"/></symbol><symbol id="i-beer" viewBox="0 0 24 24"><path d="M5 8h10v11a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 5 19z"/><path d="M15 10.5h2.5a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5H15M8.3 11.5v6M11.7 11.5v6M5 8a2.4 2.4 0 0 1 2-3.6A3 3 0 0 1 12.3 4 2.4 2.4 0 0 1 15 8"/></symbol><symbol id="i-snowcat" viewBox="0 0 24 24"><rect x="2.5" y="15" width="16" height="5.5" rx="2.75"/><path d="M5 15v-4h7.5l2.5 4M11.5 11V8H8M18.5 14l3-3.5M6 17.7h.01M10.5 17.7h.01M15 17.7h.01"/></symbol><symbol id="i-pool" viewBox="0 0 24 24"><path d="M2.5 15.5c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1 3-1.3M2.5 20c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1 3-1.3"/><path d="M8.5 13V5.5a2 2 0 0 1 4 0M15.5 12V5.5a2 2 0 0 0-3 0M8.5 9h7"/></symbol><symbol id="i-ropes" viewBox="0 0 24 24"><path d="M6 3.5 2.5 11h7zM6 11v10M18 3.5 14.5 11h7zM18 11v10"/><path d="M6 8.5c4 3 8 3 12 0M8.5 10.5v2.5M15.5 10.5v2.5"/></symbol><symbol id="i-hut" viewBox="0 0 24 24"><path d="M2.5 20.5 12 4l9.5 16.5M7 20.5l5-8.5 5 8.5M2 20.5h20"/></symbol><symbol id="i-bike" viewBox="0 0 24 24"><circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 9 9.5h6.5l3 7M9 9.5l3 7h-6.5M15.5 9.5 14.5 6.5h-2.5"/></symbol><symbol id="i-pine" viewBox="0 0 24 24"><path d="M12 2.5 7 9h2.5L5.5 15h13l-4-6H17zM12 15v6"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V3.5M5 4h13l-2.5 4.5L18 13H5"/></symbol><symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol><symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-8-4.6-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15.4 12 20 12 20z"/></symbol><symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="11.5" rx="1.5"/><path d="M3 9 4.3 4.6l16.2 2.6L21 9M8.5 5.3 9.9 9M14.3 6.2l1.3 2.8"/></symbol><symbol id="i-gem" viewBox="0 0 24 24"><path d="M6 3.5h12l3.5 5L12 20.5 2.5 8.5z"/><path d="M2.5 8.5h19M9.5 3.5 8 8.5l4 12 4-12-1.5-5"/></symbol><symbol id="i-boot" viewBox="0 0 24 24"><path d="M6 3.5h6v8l6.3 2.5A2.5 2.5 0 0 1 20 16.3v2.2H4V5.5a2 2 0 0 1 2-2z"/><path d="M4 15.5h16M12 7.5H9.5M12 10.5H9.5M4 20.5h16"/></symbol><symbol id="i-cannon" viewBox="0 0 24 24"><path d="M7 21h10M12 21v-8.5"/><path d="M9.7 14 6.3 7.9a1 1 0 0 1 .4-1.4l2.6-1.4a1 1 0 0 1 1.3.4l3.5 6.3"/><path d="M16.5 4h.01M19 6.5h.01M18 2.5h.01M20.5 3.5h.01" stroke-width="2.2"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol><symbol id="i-xc" viewBox="0 0 24 24"><circle cx="14" cy="4.5" r="1.8"/><path d="M13 7.5 10 12l3 2.5-1.5 5M10 12 6 13.5M13 8.5l4 3.5M2.5 20l10-1M13.5 21.5 22 19M17.5 12 21 7.5"/></symbol></defs></svg>
 <canvas id="c"></canvas>
 <div id="loading">Loading the mountains…</div>
 
@@ -165,6 +174,7 @@ canvas#spark{width:100%;height:60px;display:block;margin:8px 0}
   <button id="bMenu" title="Main menu"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
 </div>
 
+<button id="bBuild" class="hidden"><svg class="i" aria-hidden="true"><use href="#i-crane"/></svg><span id="bBuildLbl">Build</span><svg class="i chev" aria-hidden="true"><use href="#i-down"/></svg></button>
 <div id="tools" class="panel hidden"></div>
 <div id="toolinfo" class="panel hidden"></div>
 <div id="side" class="panel hidden">
@@ -284,6 +294,7 @@ const BLD={
  pool:{name:'Leisure Pool',icon:'🏊',cost:420000,upkeep:1300,size:[34,9,22],color:0x9fd3e6,roof:0x2b6d8a,share:.15,spend:20,capacity:800,amen:'pool',summer:.15,cat:'village',desc:'Year-round fun, rain or shine.'},
  adventure:{name:'Adventure Park',icon:'🧗',cost:90000,upkeep:250,size:[30,8,30],color:0x3f7d3a,summer:.18,custom:'adventure',cat:'summer',desc:'Rope courses in the trees. Summer attraction.'},
  hut:{name:'Mountain Hut',icon:'🛖',cost:180000,upkeep:600,size:[16,8,12],color:0x6b4423,roof:0x3a2a1a,meals:350,spend:27,amen:'hut',mountain:true,cat:'mountain',desc:'Slope-side dining for 350. Build anywhere on the mountain.'},
+ biathlon:{name:'Biathlon Range',icon:'🎯',cost:380000,upkeep:500,size:[40,6,24],color:0x6d7a86,roof:0x34495e,mountain:true,needsTrail:true,custom:'biathlon',cat:'mountain',desc:'Shooting range and grandstand next to a nordic trail. +35% nordic visitors, and you can host the Biathlon World Cup.'},
  bikepark:{name:'Bike Park',icon:'🚵',cost:160000,upkeep:400,size:[30,5,30],color:0x8b6b3d,summer:.3,needsLift:true,mountain:true,custom:'bike',cat:'summer',desc:'Downhill trails. Big summer draw while a chairlift or gondola runs.'},
 };
 for(const d of Object.values(BLD)){ d.msize=d.size; d.size=d.size.map(v=>v*BS); }
@@ -310,6 +321,7 @@ const GOALS=[
  {id:'passes',t:'Sell 500 season passes in one autumn',r:60000,c:()=>(S.record.passes||0)>=500},
  {id:'chair6',t:'Build or upgrade to a 6-seat bubble chair',r:80000,c:()=>S.lifts.some(l=>l.type==='chair6')},
  {id:'worldcup',t:'Host a Ski World Cup race',r:150000,c:()=>!!S.record.worldcup},
+ {id:'xc10',t:'Open 10 km of nordic trails',r:60000,c:()=>trailKm()>=10},
  {id:'top',t:'Become the top-rated resort in the region',r:300000,c:()=>S.rivals&&S.rivals.every(r=>S.rep/20>r.stars)},
  {id:'rep90',t:'Become a legendary 4.5★ resort',r:500000,c:()=>S.rep>=90},
 ];
@@ -327,6 +339,7 @@ const EVENTS=[
  {id:'family',icon:'👨‍👩‍👧',name:'Family Ski Week',m:1,d:8,days:7,cost:45000,rep:2,desc:'Kids ski free. Beginners flock in.',req:()=>S.pistes.some(p=>p.diff==='green')&&S.buildings.some(b=>b.type==='school'),reqTxt:'A green piste and a ski school'},
  {id:'freeride',icon:'🏔️',name:'Freeride Open',m:2,d:12,days:3,cost:90000,rep:3,desc:'Big-mountain contest. Experts love it.',req:()=>S.pistes.filter(p=>p.diff==='black').length>=2,reqTxt:'Two black pistes'},
  {id:'music',icon:'🎸',name:'Open-Air Festival',m:6,d:15,days:3,cost:160000,rep:2,desc:'Bands on a stage in the meadows. Festival tickets sell for €60.',req:()=>{ const C=caps(); return C.beds+C.parking>=600; },reqTxt:'600+ beds and parking spaces combined'},
+ {id:'biathlon',icon:'🎯',name:'Biathlon World Cup',m:1,d:20,days:3,cost:220000,rep:4,desc:'Skiing and shooting live on TV. Nordic fans pour in, plus €40k a day in TV rights.',req:()=>S.buildings.some(b=>b.type==='biathlon')&&trailKm()>=4,reqTxt:'A biathlon range and 4 km of nordic trails'},
  {id:'enduro',icon:'🚵',name:'Bike Enduro',m:7,d:20,days:2,cost:60000,rep:2,desc:'Riders race down your trails. A summer crowd-puller.',req:()=>S.buildings.some(b=>b.type==='bikepark'),reqTxt:'A bike park'},
 ];
 const CAMPAIGNS=[
@@ -909,6 +922,14 @@ function makeBuildingMesh(b){
       if(b.type==='rental') for(let i=0;i<5;i++) k.box(i%2?0xe53935:0x1e88e5,.15,3.2,.25,W/2+.5,1.6,-L*.3+i*.7,.12);
       if(b.type==='bar') for(let i=0;i<3;i++) k.geo(DWOOD,new THREE.CylinderGeometry(.6,.6,1.2,10),W/2+2.6,.6,-2+i*2);
       break; }
+    case 'biathlon': { // grandstand, firing line with mats, targets downrange (long axis = z)
+      for(let st=0;st<3;st++) k.box(st%2?0xc0392b:0xd8dde2,1.1,.5+st*.5,L*.5,-W/2+1+st*1.1,(.5+st*.5)/2,0);
+      k.box(STONE,7,.4,L*.8,-4.5,.2,0); k.box(DWOOD,7.5,.25,L*.8,-4.5,3.3,0);
+      for(let z=-L*.38;z<=L*.38;z+=L*.19) k.box(DWOOD,.25,3.1,.25,-1.4,1.75,z);
+      for(let z=-L*.38;z<=L*.38;z+=1.6) k.box(0x3f7d3a,2.2,.12,1.2,-4.8,.46,z);
+      k.box(0x1d2226,.6,2.2,L*.8,W/2-1.5,1.1,0); k.box(WHITE,.62,.25,L*.8,W/2-1.5,2.35,0);
+      for(let z=-L*.38;z<=L*.38;z+=1.6) for(let q=-2;q<=2;q++) k.box(WHITE,.1,.16,.16,W/2-1.82,1.4,z+q*.24);
+      k.box(0xd52b1e,.12,5,.12,-W/2+.5,2.5,L*.42); k.box(0xd52b1e,1.6,1,.05,-W/2+1.3,4.4,L*.42); break; }
     case 'clinic': {
       kChalet(k,W,L,2,3.3,WHITE,WHITE,null,false,false);
       k.box(0xd52b1e,.2,.9,3,W/2+.15,4.4,0); k.box(0xd52b1e,.2,3,.9,W/2+.15,4.4,0); break; }
@@ -970,6 +991,8 @@ function checkBuilding(type,x,z,rot){
   for(const p of S.pistes) if(distToPath(p,x,z)<r+p.width/2-4) return {ok:false,why:'Blocks a piste',y:avg};
   if(river&&river.userData.pts.some(([rx,rz])=>Math.hypot(rx-x,rz-z)<r+3)) return {ok:false,why:'Too close to the river',y:avg};
   if(d.needsLift && !S.lifts.some(l=>LIFTS[l.type].summer)) return {ok:false,why:'Needs a chairlift or gondola first',y:avg};
+  if(d.needsTrail && !(S.trails||[]).some(t=>distToPath(t,x,z)<r+25)) return {ok:false,why:'Build it beside a nordic trail',y:avg};
+  for(const t of S.trails||[]) if(distToPath(t,x,z)<r+t.width/2-2) return {ok:false,why:'Blocks a nordic trail',y:avg};
   const tr=countTrees((a,b)=>Math.hypot(a-x,b-z)<r+2);
   const earth=Math.round((mx-mn)*UNIT_M*Math.sqrt(d.size[0]*d.size[2])*UNIT_M*5*R.costMul);
   const total=cost+tr*80+earth;
@@ -1013,7 +1036,7 @@ function carrierGeo(type){
   else { const W=type==='chair6'?5:3.4;
     G={body:[boxGeo(W,.28,1.15,0,-3.1,.32),boxGeo(W,1.15,.22,0,-2.5,-.3)],
        frame:[boxGeo(.16,2.6,.16,0,-1.3,-.45),boxGeo(W+.2,.12,.12,0,-2.0,-.45),boxGeo(.1,.9,.1,-W/2-.05,-2.6,.1),boxGeo(.1,.9,.1,W/2+.05,-2.6,.1),boxGeo(W,.08,.08,0,-1.85,1.0),boxGeo(.08,1.15,.08,-W/3,-2.4,1.0),boxGeo(.08,1.15,.08,W/3,-2.4,1.0),boxGeo(W*.8,.08,.35,0,-3.9,1.0),boxGeo(.4,.3,.3,0,-.1,-.45)]};
-    if(type==='chair6') G.glass=[new THREE.CylinderGeometry(1.45,1.45,W+.1,18,1,true,-.2,Math.PI*.95).rotateZ(Math.PI/2).translate(0,-2.65,.25)]; }
+    if(type==='chair6') G.glass=[new THREE.CylinderGeometry(1.45,1.45,W+.1,18,1,true,1.35,1.95).rotateZ(Math.PI/2).translate(0,-2.65,.25)]; }
   const out={}; for(const k in G) out[k]=mergeGeometries(G[k].map(g=>g.index?g.toNonIndexed():g).map(g=>{ if(g.attributes.uv) g.deleteAttribute('uv'); return g; }));
   return carrierGeos[type]=out;
 }
@@ -1048,18 +1071,44 @@ function buildLiftMesh(l){
   for(let it=0;it<4;it++) for(let i=0;i<n;i++){ const a=P[i],b=P[i+1];
     for(let k=1;k<6;k++){ const t=k/6, x=lerp(a.x,b.x,t), z=lerp(a.z,b.z,t), y=lerp(a.y,b.y,t), need=H(x,z)+(l.type==='tbar'?1:d.cableH*.6);
       if(y<need){ const add=need-y; if(i>0||n===1)a.y+=add*(1-t)*1.2+.2; if(i+1<n||n===1)b.y+=add*t*1.2+.2; } } }
-  const metal=new THREE.MeshLambertMaterial({color:0x8d949c}), stMat=new THREE.MeshLambertMaterial({color:d.color}), roofM=new THREE.MeshLambertMaterial({color:0x3b3f46});
   const yaw=Math.atan2(ux,uz); l.yaw=yaw;
-  for(const i of [0,n]){ const p=P[i]; const sw=l.type==='gondola'?4.6:l.type==='tbar'?1.4:l.type==='chair6'?4:3.4, sl=l.type==='gondola'?6:l.type==='tbar'?1.6:l.type==='chair6'?5.4:4.6;
-    const hgt=p.y-p.g+.5; const st=new THREE.Mesh(boxGeo(sw,hgt+2,sl,0,(hgt-2)/2,0),l.type==='tbar'?metal:stMat); st.position.set(p.x,p.g,p.z); st.rotation.y=yaw; st.castShadow=true; g.add(st);
-    const rf=new THREE.Mesh(boxGeo(sw+.6,.3,sl+.6,0,hgt+.15,0),roofM); rf.position.copy(st.position); rf.rotation.y=yaw; g.add(rf);
-    const wheel=new THREE.Mesh(new THREE.CylinderGeometry(d.off+.15,d.off+.15,.15,16),metal); wheel.position.set(p.x,p.y,p.z); g.add(wheel); }
-  for(let i=1;i<n;i++){ const p=P[i], hgt=p.y-p.g;
-    const py=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,hgt+1,6),metal); py.position.set(p.x,p.g+hgt/2-.5,p.z); py.castShadow=true; g.add(py);
-    const cb=new THREE.Mesh(boxGeo(d.off*2+.4,.14,.2),metal); cb.position.set(p.x,p.y+.08,p.z); cb.rotation.y=yaw; g.add(cb); }
-  const up=P.map(p=>new THREE.Vector3(p.x+px*d.off,p.y,p.z+pz*d.off));
-  const down=P.slice().reverse().map(p=>new THREE.Vector3(p.x-px*d.off,p.y,p.z-pz*d.off));
-  const cm=new THREE.LineBasicMaterial({color:0x222222});
+  // merged geometry per material: steel towers, concrete, dark machinery, lift-coloured cladding, glass
+  const parts={steel:[],conc:[],dark:[],col:[],glass:[]};
+  const put=(k,geo,x,y,z,ry=yaw)=>{ if(geo.index) geo=geo.toNonIndexed(); if(geo.attributes.uv) geo.deleteAttribute('uv'); geo.rotateY(ry); geo.translate(x,y,z); parts[k].push(geo); };
+  const big=l.type==='gondola', tb=l.type==='tbar';
+  // towers: tapered tube on a concrete footing, crossarm, sheave trains on both cables, ladder
+  for(let i=1;i<n;i++){ const p=P[i], hgt=p.y-p.g, r0=big?.34:tb?.16:.26;
+    put('conc',new THREE.BoxGeometry(r0*4,.6,r0*4),p.x,p.g+.05,p.z);
+    put('steel',new THREE.CylinderGeometry(r0*.6,r0,hgt+.2,10),p.x,p.g+hgt/2,p.z);
+    put('steel',new THREE.BoxGeometry(d.off*2+.5,.16,.22),p.x,p.y+.32,p.z);
+    put('steel',new THREE.BoxGeometry(.12,.5,.12),p.x+0,p.y+.55,p.z);
+    for(const sg of [-1,1]){ const ox=p.x+px*d.off*sg, oz=p.z+pz*d.off*sg;
+      put('dark',new THREE.BoxGeometry(.12,.12,tb?.6:1.3),ox,p.y+.12,oz);
+      for(const w of tb?[-.15,.15]:[-.5,-.17,.17,.5]) put('dark',new THREE.CylinderGeometry(.1,.1,.08,10).rotateZ(Math.PI/2),ox+ux*w,p.y+.02,oz+uz*w); }
+    if(!tb) for(let y=.6;y<hgt-.3;y+=.45) put('steel',new THREE.BoxGeometry(.3,.04,.04),p.x-ux*r0*.9,p.g+y,p.z-uz*r0*.9); }
+  // terminals: concrete plinth, steel columns, curved roof in the lift colour, bull wheel, loading carpet / glass walls
+  for(const i of [0,n]){ const p=P[i], hgt=p.y-p.g, top=i===n, dir=top?-1:1;
+    const sw=big?4.8:tb?1.6:l.type==='chair6'?4.4:3.6, sl=big?6.4:tb?1.8:l.type==='chair6'?5.6:4.8;
+    if(tb){ put('col',new THREE.BoxGeometry(1.3,1.2,1.3),p.x-ux*dir*1.6,p.g+.6,p.z-uz*dir*1.6); put('dark',new THREE.BoxGeometry(1.5,.15,1.5),p.x-ux*dir*1.6,p.g+1.28,p.z-uz*dir*1.6);
+      put('steel',new THREE.CylinderGeometry(.18,.24,hgt+.3,8),p.x,p.g+hgt/2,p.z); put('dark',new THREE.CylinderGeometry(d.off+.12,d.off+.12,.16,20),p.x,p.y,p.z); continue; }
+    put('conc',new THREE.BoxGeometry(sw+1,1.6,sl+1.2),p.x,p.g-.35,p.z);
+    for(const cx of [-1,1]) for(const cz of [-1,1]) put('steel',new THREE.CylinderGeometry(.12,.12,hgt+.6,6),p.x+px*cx*sw/2+ux*cz*sl*.42,p.g+.45+hgt/2,p.z+pz*cx*sw/2+uz*cz*sl*.42);
+    const roof=new THREE.Shape(); const R0=sw/2+.35, R1=R0-.18; roof.absarc(0,0,R0,0,Math.PI,false); roof.absarc(0,0,R1,Math.PI,0,true);
+    const rg=new THREE.ExtrudeGeometry(roof,{depth:sl+.6,bevelEnabled:false,curveSegments:14}); rg.translate(0,0,-(sl+.6)/2); rg.scale(1,.42,1);
+    put('col',rg,p.x,p.g+hgt+.95,p.z);
+    put('dark',new THREE.BoxGeometry(sw*.55,.5,1.6),p.x-ux*dir*sl*.3,p.g+hgt+.75,p.z-uz*dir*sl*.3);
+    put('dark',new THREE.CylinderGeometry(d.off+.18,d.off+.18,.22,28),p.x,p.y,p.z);
+    put('steel',new THREE.CylinderGeometry(.16,.16,.6,8),p.x,p.y+.35,p.z);
+    if(big){ for(const cx of [-1,1]) put('glass',new THREE.BoxGeometry(.08,hgt+.2,sl*.85),p.x+px*cx*sw/2,p.g+.5+hgt/2,p.z+pz*cx*sw/2); put('conc',new THREE.BoxGeometry(sw*.9,.25,sl*.9),p.x,p.g+.6,p.z); }
+    else put('dark',new THREE.BoxGeometry(sw*.8,.08,2.2),p.x+ux*dir*(sl/2+.8),p.g+.08,p.z+uz*dir*(sl/2+.8));
+  }
+  const MAT={steel:new THREE.MeshLambertMaterial({color:0x9aa1a8}),conc:matC(0xb3ab9d),dark:frameMat,col:new THREE.MeshLambertMaterial({color:d.color}),glass:cabGlass};
+  for(const k in parts) if(parts[k].length){ const m=new THREE.Mesh(mergeGeometries(parts[k]),MAT[k]); m.castShadow=k!=='glass'; m.receiveShadow=true; g.add(m); }
+  // cables sag between towers
+  const sagged=(side)=>{ const out=[]; for(let i=0;i<P.length;i++){ const a=P[i]; out.push([a.x+px*d.off*side,a.y,a.z+pz*d.off*side]); if(i<P.length-1){ const b=P[i+1], span=Math.hypot(b.x-a.x,b.z-a.z), sag=span*(tb?.008:.013);
+      for(let k=1;k<6;k++){ const t=k/6; out.push([lerp(a.x,b.x,t)+px*d.off*side,lerp(a.y,b.y,t)-sag*4*t*(1-t),lerp(a.z,b.z,t)+pz*d.off*side]); } } } return out.map(([x,y,z])=>new THREE.Vector3(x,y,z)); };
+  const up=sagged(1), down=sagged(-1).reverse();
+  const cm=new THREE.LineBasicMaterial({color:0x1d2024});
   g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(up),cm),new THREE.Line(new THREE.BufferGeometry().setFromPoints(down),cm));
   l.up=makePath(up); l.down=makePath(down); l.loop=makePath([...up,...down,up[0].clone()]);
   l.nCar=Math.max(2,Math.floor(l.loop.total/d.spacing)); l.spacing=l.loop.total/l.nCar; l.phase=l.phase||0;
@@ -1185,6 +1234,41 @@ function redrawPiste(p){
   removeObj({kind:'piste',o:p}); S.money+=refund; hideInspector(); setTool('piste');
   draft={pts:[p.pts[0]],name:p.name}; addMsg(`〰️ Redrawing "${p.name}" (+${fmt(refund)} back). Click to lay out the new line.`); afterBuild();
 }
+
+// ================= nordic trails =================
+const NORDIC={base:30000,perM:18,price:16};
+function trailInfo(pts2){
+  const dn=densify(pts2), hs=dn.map(([x,z])=>H(x,z)), cum=[0]; for(let i=1;i<dn.length;i++) cum.push(cum[i-1]+Math.hypot(dn[i][0]-dn[i-1][0],dn[i][1]-dn[i-1][1]));
+  const gr=new Array(dn.length).fill(0); let maxG=0, j=0;
+  for(let i=0;i<dn.length;i++){ while(j<dn.length-1&&cum[j]-cum[i]<20) j++; const run=cum[j]-cum[i]; gr[i]=run>4?Math.abs(hs[i]-hs[j])/run:(i?gr[i-1]:0); if(run>8) maxG=Math.max(maxG,gr[i]); }
+  let len=0; for(let i=1;i<dn.length;i++) len+=Math.hypot(cum[i]-cum[i-1],hs[i]-hs[i-1]);
+  return {dn,hs,cum,gr,maxG,lenM:len*UNIT_M,minAlt:altOfH(Math.min(...hs)),maxAlt:altOfH(Math.max(...hs)),drop:(Math.max(...hs)-Math.min(...hs))*UNIT_M};
+}
+function trailCost(info){ const tr=countTrees((x,z)=>info.dn.some(([a,b])=>Math.abs(a-x)<5&&Math.abs(b-z)<5)); return {cost:Math.round((NORDIC.base+NORDIC.perM*info.lenM)*R.costMul)+tr*60,trees:tr}; }
+function buildTrail(t){
+  const info=trailInfo(t.pts); Object.assign(t,{lengthM:info.lenM,minAlt:info.minAlt,maxG:info.maxG});
+  t.path=makePath(info.dn.map(([x,z])=>new THREE.Vector3(x,H(x,z)+.9,z)));
+  const W=t.width=4.5, pos=[], idx=[], uv=[], dn=info.dn;
+  for(let i=0;i<dn.length;i++){ uv.push(0,info.cum[i],1,info.cum[i]); const [x0,z0]=dn[Math.max(0,i-1)],[x2,z2]=dn[Math.min(dn.length-1,i+1)]; const dx=x2-x0,dz=z2-z0,L=Math.hypot(dx,dz)||1, px=-dz/L*W/2, pz=dx/L*W/2, [x,z]=dn[i];
+    pos.push(x+px,H(x+px,z+pz)+.7,z+pz, x-px,H(x-px,z-pz)+.7,z-pz); if(i<dn.length-1){ const a=i*2; idx.push(a,a+1,a+2,a+1,a+3,a+2); } }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('pUv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
+  const m=new THREE.Mesh(g,pisteMat(0x1e88e5)); m.renderOrder=2; m.receiveShadow=true; world.add(m); t.mesh=m; styleTrail(t);
+}
+function styleTrail(t){ const m=t.mesh.material, D=dateOf(S.day); m.userData.cord.value=t.open?1:0; m.color.setHex(t.open?0x1e88e5:0x8fb3cc); m.opacity=t.open?.6:isSki(D)?.3:.2; }
+function addTrail(pts,name){
+  const t={id:S.nextId++,pts,name:name||nextName(TRAIL_NAMES,S.trails),closed:false,open:false}; buildTrail(t); S.trails.push(t);
+  const dn=t.path.pts; clearTrees((x,z)=>dn.some(v=>Math.abs(v.x-x)<4&&Math.abs(v.z-z)<4)); return t;
+}
+const TRAIL_NAMES=['Lärchenloipe','Moorloipe','Talloipe','Waldrunde','Sonnenloipe','Bachloipe','Panoramaloipe','Hochmoor'];
+function finishTrail(){
+  if(!draft||draft.pts.length<2){ toast('Add at least one more point'); return; }
+  const info=trailInfo(draft.pts); if(info.lenM<500){ toast('✖ A nordic trail must be at least 500 m long'); return; }
+  if(info.maxG>.16){ toast('✖ Too steep in places — nordic trails need gentle ground (max 15%)'); return; }
+  const c=trailCost(info); if(S.money<c.cost){ toast('✖ Not enough money ('+fmt(c.cost)+')'); return; }
+  S.money-=c.cost; const t=addTrail(draft.pts); pushUndo('trail',t,c.cost); addMsg(`⛷️ New nordic trail "${t.name}" — ${(t.lengthM/1000).toFixed(1)} km (${fmt(c.cost)}).`);
+  draft=null; previewLine.visible=false; previewRibbon.visible=false; afterBuild();
+}
+const trailKm=()=>(S.trails||[]).reduce((a,t)=>a+t.lengthM,0)/1000;
 function pisteStartOK(x,z){
   for(const l of S.lifts) if(Math.hypot(l.bx-x,l.bz-z)<45) return true;
   for(const p of S.pistes) if(distToPath(p,x,z)<25) return true;
@@ -1344,6 +1428,7 @@ function activeEventFx(){
     if(id==='freeride') fx.seg.exp=1.9;
     if(id==='music'){ fx.summer*=2.2; fx.rev+=Math.round(R.market*.4*60*(.5+S.rep/100)); }
     if(id==='enduro') fx.summer*=1.7;
+    if(id==='biathlon'){ fx.day*=1.2; fx.rev+=40000; fx.nordic=2.2; }
   }
   return fx;
 }
@@ -1355,7 +1440,7 @@ function campaignFx(){
 function eventsStart(D){
   for(const e of EVENTS){ if(D.month!==e.m||D.dom!==e.d||!S.booked[e.id]) continue; delete S.booked[e.id];
     const winterEv=['worldcup','family','freeride'].includes(e.id);
-    if(!e.req()||(winterEv&&!S.pistes.some(p=>p.open))){ const ref=e.cost/2; S.money+=ref; addMsg(`❌ ${e.name} was cancelled: requirements not met (${e.reqTxt}). Half the fee (${fmt(ref)}) is refunded.`,'bad'); continue; }
+    if(!e.req()||(winterEv&&!S.pistes.some(p=>p.open))||(e.id==='biathlon'&&!S.trails.some(t=>t.open))){ const ref=e.cost/2; S.money+=ref; addMsg(`❌ ${e.name} was cancelled: requirements not met (${e.reqTxt}). Half the fee (${fmt(ref)}) is refunded.`,'bad'); continue; }
     S.active[e.id]={left:e.days}; toast(`${e.icon} ${e.name} starts today!`); addMsg(`${e.icon} ${e.name} begins — ${e.days} days of extra visitors.`,'good'); sfx('goal'); }
 }
 function eventsTick(){
@@ -1389,6 +1474,7 @@ function simulateDay(){
   }
   if(avyStop&&S.pistes.some(p=>p.avyClosed)){ if(!S._avyWarned) addMsg(`⚠️ Avalanche danger ${S.avy}/5 — steep upper pistes are closed. Avalanche control (Finance tab, needs Ski Patrol) keeps them open.`,'warn'); S._avyWarned=true; } else S._avyWarned=false;
   for(const c of S.cannons){ const p=S.pistes.find(p=>p.id===c.piste); c.spray.visible=!!(p&&p.making); }
+  for(const t of S.trails){ t.open=ski&&!t.closed&&snowAt(t.minAlt)>=20; styleTrail(t); }
   for(const l of S.lifts){ l.rides=0; l.wait=0; l.util=0; if(l.broken>0){ l.broken--; l.running=false; continue; } l.running=liftRuns(l,ski,summer); }
   if(S.wx.storm&&(ski||summer)&&S.lifts.some(l=>!l.closed&&!l.running&&(l.type==='gondola'||altAt(l.bx,l.bz)>2300))) addMsg('🌬️ Storm! Gondolas and high lifts are closed today.','warn');
   const ev=activeEventFx(), camp=campaignFx(), comp=competitionFactor();
@@ -1463,6 +1549,12 @@ function simulateDay(){
     if(ski&&D.month===11&&D.dom>20&&S.pistes.length&&!openP.length&&Math.random()<.2) addMsg('😟 Christmas without open pistes! Guests are cancelling. Snow cannons would help.','bad');
     if(ski&&!openP.length&&S.pistes.length) S.rep-=.08;
   }
+  { const openT=S.trails.filter(t=>t.open), xkm=openT.reduce((a,t)=>a+t.lengthM,0)/1000;
+    if(ski&&xkm>0){ const bia=S.buildings.some(b=>b.type==='biathlon')?1.35:1, snowN=S.wx.storm?.4:S.wx.prec>18?.7:1;
+      const want=R.market*.085*Math.min(1,xkm/14)*repF*calendarFactor(D)*rnd*comp*bia*(ev.nordic||1)*snowN;
+      const nd=Math.min(want*R.dayShare,Math.max(0,C.parking-T.day)+25*xkm+(bia>1?150:0)), ng=Math.min(want*(1-R.dayShare),Math.max(0,C.beds-T.guests));
+      T.nordic=nd+ng; T.day+=nd; T.guests+=ng; T.visitors+=T.nordic; T.rev.tickets+=T.nordic*NORDIC.price; T.exp.pistes+=xkm*120*ci;
+      if(T.mode==='off'){ T.mode='ski'; T.sat=T.sat??.65; } } }
   T.rev.lodging=T.guests*avgRate;
   T.rev.events=ev.rev||0;
   T.exp.staff=SF.wages+SF.hire+(T.mode==='ski'?T.skiers*1:T.visitors*.5)*ci;
@@ -1559,7 +1651,7 @@ function renderTut(){
   if(!S||S.tut==null||S.tut>=TUT.length||menuMode){ el.classList.add('hidden'); document.body.classList.remove('tut'); return; }
   const st=TUT[S.tut]; el.classList.remove('hidden'); document.body.classList.add('tut');
   el.innerHTML=`<div class="sec" style="margin-top:0">🎓 Tutorial · step ${S.tut+1} of ${TUT.length}</div><p>${st.t}</p><div class="row"><button id="tNext" class="${st.last?'primary':''}">${st.last?'Finish':'Skip step'}</button>${st.last?'':'<button id="tOff">Hide tutorial</button>'}</div>`;
-  if(st.tool){ const b=document.querySelector(`.tbtn[data-tool="${st.tool}"]`); if(b) b.classList.add('pulse'); }
+  if(st.tool){ const b=document.querySelector(`.tbtn[data-tool="${st.tool}"]`); if(b) b.classList.add('pulse'); if(tool!==st.tool) document.body.classList.add('tools-open'); }
   $('#tNext').onclick=()=>{ S.tut++; renderTut(); }; const off=$('#tOff'); if(off) off.onclick=()=>{ S.tut=null; renderTut(); };
 }
 function tutCheck(){ if(!S||S.tut==null||S.tut>=TUT.length) return; if(TUT[S.tut].c()){ S.tut++; sfx('goal'); renderTut(); } }
@@ -1583,6 +1675,7 @@ function respawnAgents(){ for(const a of agents) spawnAgent(a); }
 function spawnAgent(a){
   leaveQueue(a);
   if(agentMode==='ski'){ if(!a.skill) a.skill=pickSkill();
+    { const TT=(S.trails||[]).filter(t=>t.open), sh=S.today&&S.today.visitors?(S.today.nordic||0)/S.today.visitors:0; if(TT.length&&(a.xc||Math.random()<Math.max(sh*1.5,.04))){ a.xc=true; a.state='xc'; a.trail=pick(TT); a.s=Math.random()*a.trail.path.total; a.dir=Math.random()<.5?1:-1; return; } a.xc=false; }
     const L=S.lifts.filter(l=>l.running&&l.fromTop.some(p=>canSki(a,p))), P=S.pistes.filter(p=>canSki(a,p));
     if(L.length&&P.length){ const r=Math.random();
       const qL=L.filter(l=>(l.wait||0)>1.5), qp=qL.length?Math.min(.35,Math.max(...qL.map(l=>l.wait))/40):0;
@@ -1617,11 +1710,11 @@ function updateAgents(dt){
     if((a.lift&&!S.lifts.includes(a.lift)&&['lift','down','hike','queue'].includes(a.state))||(a.state==='ski'&&!S.pistes.includes(a.piste))) spawnAgent(a);
     switch(a.state){
       case 'lift': { const l=a.lift; if(l.running) a.s+=LIFTS[l.type].speed*2*dt; if(a.s>=l.up.total){ arriveTop(a); x=a.x;z=a.z;y=H(x,z)+.05; break; }
-        samplePath(l.up,a.s,tmpV); x=tmpV.x; z=tmpV.z; y=l.type==='tbar'?H(x,z)+.05:tmpV.y-1.32; yaw=l.yaw; if(l.type==='gondola') hide=true; break; }
+        samplePath(l.up,a.s,tmpV); x=tmpV.x; z=tmpV.z; y=l.type==='tbar'?H(x,z)+.05:tmpV.y-1.22; yaw=l.yaw; if(l.type==='gondola') hide=true; break; }
       case 'down': { const l=a.lift; if(l.type==='tbar'||!LIFTS[l.type].summer&&!l.running){ walkTo(a,l.ax,l.az,{state:'wander'}); x=a.x;z=a.z;y=H(x,z)+.05; break; }
         if(l.running) a.s+=LIFTS[l.type].speed*2*dt;
         if(a.s>=l.down.total){ a.x=l.ax; a.z=l.az; if(Math.random()<.5){ a.state='lift'; a.s=0; } else walkTo(a,S.village.x+(Math.random()-.5)*80,S.village.z+(Math.random()-.5)*80,{state:'wander'}); x=a.x;z=a.z;y=H(x,z)+.05; break; }
-        samplePath(l.down,a.s,tmpV); x=tmpV.x; z=tmpV.z; y=tmpV.y-1.32; yaw=l.yaw+Math.PI; if(l.type==='gondola') hide=true; break; }
+        samplePath(l.down,a.s,tmpV); x=tmpV.x; z=tmpV.z; y=tmpV.y-1.22; yaw=l.yaw+Math.PI; if(l.type==='gondola') hide=true; break; }
       case 'queue': { const l=a.lift; if(!l.running){ spawnAgent(a); x=a.x;z=a.z;y=H(x,z)+.05; break; }
         if(!l.q.includes(a)) l.q.push(a); a.qt-=dt; let qi=l.q.indexOf(a);
         if(a.qt<=0&&qi<=1&&l.qNext<=0){ l.q.splice(qi,1); l.qNext=.35; a.state='lift'; a.s=0; x=l.ax; z=l.az; y=H(x,z)+.05; yaw=l.yaw; break; }
@@ -1634,6 +1727,11 @@ function updateAgents(dt){
         const k=samplePath(p.path,a.s,tmpV); const P0=p.path.pts[k],P1=p.path.pts[Math.min(k+1,p.path.pts.length-1)];
         let dx=P1.x-P0.x,dz=P1.z-P0.z; const L=Math.hypot(dx,dz)||1; const off=Math.sin(a.ph+a.s*.09)*p.width*.33;
         x=tmpV.x-dz/L*off; z=tmpV.z+dx/L*off; y=H(x,z)+.05; a.x=x; a.z=z; roll=-Math.cos(a.ph+a.s*.09)*.42; a.crouch=.06*Math.abs(Math.cos(a.ph+a.s*.09)); break; }
+      case 'xc': { const t=a.trail; if(!S.trails.includes(t)||!t.open){ a.xc=false; spawnAgent(a); x=a.x; z=a.z; y=H(x,z)+.05; break; }
+        a.s+=a.dir*2.3*a.spd*dt; const loop=Math.hypot(t.pts[0][0]-t.pts[t.pts.length-1][0],t.pts[0][1]-t.pts[t.pts.length-1][1])<2;
+        if(a.s>t.path.total||a.s<0){ if(loop) a.s=(a.s+t.path.total)%t.path.total; else { a.dir*=-1; a.s=clamp(a.s,0,t.path.total); } }
+        const k=samplePath(t.path,a.s,tmpV), P0=t.path.pts[k], P1=t.path.pts[Math.min(k+1,t.path.pts.length-1)]; let dx=P1.x-P0.x,dz=P1.z-P0.z; const L=Math.hypot(dx,dz)||1, lane=(a.dir>0?-1:1)*(.8+(a.ph%1)*.6);
+        x=tmpV.x-dz/L*lane; z=tmpV.z+dx/L*lane; y=H(x,z)+.05; a.x=x; a.z=z; roll=Math.sin(a.ph+a.s*1.4)*.12; break; }
       case 'walk': { const dx=a.tx-a.x,dz=a.tz-a.z,d=Math.hypot(dx,dz), st=9*dt;
         if(d<=st){ a.x=a.tx; a.z=a.tz; const f=a.after||{state:'wander'}; a.state=f.state;
           if(f.state==='lift'){ if(!f.lift.running||!S.lifts.includes(f.lift)) spawnAgent(a); else if(agentMode==='ski') enqueue(a,f.lift); else { a.lift=f.lift; a.s=0; } } else if(f.state==='ski'){ a.piste=f.piste; a.s=0; } else wanderTarget(a); }
@@ -1645,7 +1743,8 @@ function updateAgents(dt){
         if(a.wait>0) a.wait-=dt; else { const dx=a.tx-a.x,dz=a.tz-a.z,d=Math.hypot(dx,dz); if(d<1) wanderTarget(a); else { a.x+=dx/d*2.6*dt; a.z+=dz/d*2.6*dt; } }
         x=a.x;z=a.z;y=H(x,z)+.05; }
     }
-    if(a.state!=='ski'&&a.state!=='wander'&&a.state!=='walk'&&a.state!=='hike'&&a.state!=='queue'){ a.x=x; a.z=z; }
+    if(SET.daynight&&dayF<.2&&a.state!=='wander'&&a.state!=='walk') hide=true;
+    if(a.state!=='ski'&&a.state!=='xc'&&a.state!=='wander'&&a.state!=='walk'&&a.state!=='hike'&&a.state!=='queue'){ a.x=x; a.z=z; }
     if(yaw===null){ const dx=x-(a.px??x), dz=z-(a.pz??z); if(dx*dx+dz*dz>1e-5) a.yaw=Math.atan2(dx,dz); yaw=a.yaw||0; } else a.yaw=yaw;
     a.px=x; a.pz=z; a.y=y; a.hide=hide;
     dummy.position.set(x,y,z); dummy.rotation.set(0,yaw,roll,'YXZ'); dummy.scale.setScalar(hide?0:PS); if(!hide&&a.state==='ski') dummy.scale.y=PS*(1-(a.crouch||0)); dummy.updateMatrix();
@@ -1696,7 +1795,50 @@ function pickAgent(cx,cy){
 let followA=null;
 function guestDoing(a){
   switch(a.state){ case 'lift': return `Riding ${a.lift?.name||'a lift'}`; case 'down': return `Riding down ${a.lift?.name||''}`; case 'queue': return `Queueing for ${a.lift?.name} (~${Math.round(a.lift?.wait||0)} min)`;
-    case 'ski': return `Skiing ${a.piste?.name}`; case 'walk': return 'Walking to the next lift'; case 'hike': return 'Hiking near the top station'; default: return 'Strolling around the village'; }
+    case 'ski': return `Skiing ${a.piste?.name}`; case 'xc': return `Cross-country skiing on ${a.trail?.name}`; case 'walk': return 'Walking to the next lift'; case 'hike': return 'Hiking near the top station'; default: return 'Strolling around the village'; }
+}
+
+// ================= snowcats: groom open pistes at night =================
+const catMats={red:new THREE.MeshLambertMaterial({color:0xc61f2a}),dark:new THREE.MeshLambertMaterial({color:0x1f2226}),grey:new THREE.MeshLambertMaterial({color:0xd5d9de}),steel:new THREE.MeshLambertMaterial({color:0x6b7178}),
+  glass:new THREE.MeshLambertMaterial({color:0x1b2530,emissive:0x000000}),lamp:new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false}),beacon:new THREE.MeshBasicMaterial({color:0xff9a1f,toneMapped:false}),
+  beam:new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,vertexShader:'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',fragmentShader:'varying vec2 vU; void main(){ gl_FragColor=vec4(vec3(1.0,0.95,0.82)*0.2*pow(vU.y,1.6),1.0); }'}),
+  pool:new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,vertexShader:'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',fragmentShader:'varying vec2 vU; void main(){ float d=length(vU-0.5)*2.0; gl_FragColor=vec4(vec3(1.0,0.95,0.82)*0.32*(1.0-smoothstep(0.2,1.0,d)),1.0); }'})};
+let catGeo=null;
+function makeCatGeo(){ // metres; +z is forward
+  const G={red:[],dark:[],grey:[],steel:[],glass:[],lamp:[],beacon:[]}, B=(k,w,h,l,x,y,z,rx=0)=>{ const g=new THREE.BoxGeometry(w,h,l); if(rx) g.rotateX(rx); G[k].push(g.translate(x,y,z)); };
+  for(const sx of [-1.65,1.65]){ B('dark',1.1,.95,4.6,sx,.5,0); for(const zz of [-2.3,2.3]) G.dark.push(new THREE.CylinderGeometry(.48,.48,1.1,12).rotateZ(Math.PI/2).translate(sx,.5,zz));
+    for(let z=-2.2;z<=2.2;z+=.55) B('steel',1.14,.08,.12,sx,1.0,z); }
+  B('red',3.0,1.0,4.4,0,1.45,-.2); B('red',3.0,.6,1.0,0,1.25,2.2,.35);
+  B('red',2.5,1.25,2.1,0,2.6,.75); B('glass',2.56,.75,2.16,0,2.68,.75); B('glass',2.3,.7,.1,0,2.7,1.86,-.25);
+  B('dark',2.6,.12,2.2,0,3.28,.75); B('beacon',.5,.18,.25,-.6,3.42,.5); B('beacon',.5,.18,.25,.6,3.42,.5);
+  for(const x of [-.95,-.45,.45,.95]) B('lamp',.3,.18,.08,x,3.25,1.86); for(const x of [-1.2,1.2]) B('lamp',.35,.2,.08,x,1.75,2.62);
+  B('grey',5.0,1.1,.28,0,.65,3.35); B('steel',.18,.18,1.2,-.9,.95,2.75); B('steel',.18,.18,1.2,.9,.95,2.75);
+  B('grey',4.5,.65,1.3,0,.55,-3.25); B('dark',4.7,.08,.9,0,.12,-4.25); B('steel',.25,.25,1.0,0,.95,-2.6);
+  const out={}; for(const k in G) out[k]=mergeGeometries(G[k].map(g=>{ g=g.index?g.toNonIndexed():g; if(g.attributes.uv) g.deleteAttribute('uv'); return g; })); return out; }
+const cats=[];
+function makeCat(){
+  catGeo=catGeo||makeCatGeo(); const g=new THREE.Group(), inner=new THREE.Group(); inner.scale.setScalar(BS*1.15); g.add(inner);
+  for(const k in catGeo){ const m=new THREE.Mesh(catGeo[k],catMats[k]); m.castShadow=k!=='lamp'; inner.add(m); }
+  const beam=new THREE.Mesh(new THREE.ConeGeometry(5.5,22,20,1,true).rotateX(-Math.PI/2).translate(0,0,11),catMats.beam); beam.position.set(0,2.2,2.6); beam.rotation.x=.13; inner.add(beam);
+  const pool=new THREE.Mesh(new THREE.CircleGeometry(6,24).rotateX(-Math.PI/2),catMats.pool); pool.position.set(0,.15,12); inner.add(pool);
+  g.userData={beam,pool}; g.visible=false; scene.add(g); return g;
+}
+function updateGroomers(dt){
+  let want=0;
+  if(S&&!menuMode&&SET.daynight&&dayF<.3){ const D=dateOf(S.day), depots=S.buildings.filter(b=>b.type==='depot').length;
+    if(isSki(D)&&depots&&(S.staff?.groom||0)>0) want=Math.min(10,depots*3,Math.ceil(S.staff.groom/2),S.pistes.filter(p=>p.depth>=30&&!p.closed).length*2); }
+  while(cats.length<want) cats.push({g:makeCat(),p:null});
+  const P=S?S.pistes.filter(p=>p.depth>=30&&!p.closed):[], blink=Math.sin(performance.now()*.012)>0;
+  catMats.beacon.color.setHex(blink?0xffa424:0x5a2a00); catMats.glass.emissive.setHex(0x3a3020);
+  cats.forEach((c,i)=>{ const on=i<want&&P.length; c.g.visible=!!on; if(!on){ c.p=null; return; }
+    if(!c.p||!S.pistes.includes(c.p)){ c.p=P[(i*3)%P.length]; c.s=Math.random()*c.p.path.total; c.dir=i%2?1:-1; c.lane=-3.6+((i*1.3)%7.2); }
+    const p=c.p; c.s+=c.dir*2.4*dt*(speed>1?1.6:1);
+    if(c.s>p.path.total||c.s<0){ c.s=clamp(c.s,0,p.path.total); c.dir*=-1; c.lane+=1.25; if(c.lane>3.7){ c.lane=-3.6; c.p=P[(P.indexOf(p)+1+i)%P.length]; c.s=c.dir>0?0:c.p.path.total; } }
+    const k=samplePath(c.p.path,c.s,tmpV), A=c.p.path.pts[k], Bp=c.p.path.pts[Math.min(k+1,c.p.path.pts.length-1)];
+    let dx=Bp.x-A.x, dz=Bp.z-A.z; const L=Math.hypot(dx,dz)||1; dx/=L; dz/=L;
+    const x=tmpV.x-dz*c.lane, z=tmpV.z+dx*c.lane, y=H(x,z), fx=dx*c.dir, fz=dz*c.dir;
+    const pitch=Math.atan2(H(x-fx*1.2,z-fz*1.2)-H(x+fx*1.2,z+fz*1.2),2.4);
+    c.g.position.set(x,y+.02,z); c.g.rotation.set(pitch,Math.atan2(fx,fz),0,'YXZ'); });
 }
 // ================= picking =================
 const ray=new THREE.Raycaster(), ndc=new THREE.Vector2();
@@ -1719,6 +1861,8 @@ function findObjectAt(x,z){
   for(const l of S.lifts){ const d=distToSeg(x,z,l.ax,l.az,l.bx,l.bz); if(d<9&&d<bd){bd=d;best={kind:'lift',o:l};} }
   if(best) return best;
   for(const p of S.pistes){ const d=distToPath(p,x,z); if(d<p.width/2+2&&d<bd){bd=d;best={kind:'piste',o:p};} }
+  if(best) return best;
+  for(const t of S.trails||[]){ const d=distToPath(t,x,z); if(d<t.width/2+2&&d<bd){bd=d;best={kind:'trail',o:t};} }
   return best;
 }
 
@@ -1726,6 +1870,7 @@ function findObjectAt(x,z){
 const TOOLDEFS=[
  {cat:'Lifts',items:['lift:tbar','lift:chair','lift:chair6','lift:gondola']},
  {cat:'Slopes',items:['piste','cannon','b:depot']},
+ {cat:'Nordic',items:['nordic','b:biathlon']},
  {cat:'Village',items:['b:parking','b:chalet','b:hotel','b:lux','b:restaurant','b:rental','b:school','b:shop','b:bar','b:clinic','b:pool']},
  {cat:'Mountain & summer',items:['b:hut','b:bikepark','b:adventure']},
  {cat:'Tools',items:['inspect','bulldoze']},
@@ -1735,6 +1880,7 @@ function toolMeta(id){
   if(id.startsWith('lift:')){ const d=LIFTS[id.slice(5)]; return {name:d.name,icon:d.icon,cost:`${fmt(d.cost*R.costMul)} + ${fmt(d.perM*R.costMul)}/m`,desc:d.desc+` Capacity ${fint(d.cap)}/h. Length ${d.minLen}–${d.maxLen} m.`,hint:'Click the bottom station, then the top station.'}; }
   if(id.startsWith('b:')){ const d=BLD[id.slice(2)]; return {name:d.name,icon:d.icon,cost:fmt(d.cost*R.costMul),desc:d.desc+` Upkeep from ${fmt(d.upkeep)}/day.`,hint:(d.mountain?'Place anywhere on gentle ground.':'Place inside the village ring.')+' Press R to rotate.'}; }
   if(id==='piste') return {name:'Piste',icon:'〰️',cost:`${fmt(PISTE.base*R.costMul)} + ${fmt(PISTE.perM*R.costMul)}/m`,desc:PISTE.desc,hint:'Difficulty is set by the steepest part: green < 18%, blue < 32%, red < 50%, black above.'};
+  if(id==='nordic') return {name:'Nordic Trail',icon:'<svg class="i"><use href="#i-xc"/></svg>',cost:`${fmt(NORDIC.base*R.costMul)} + ${fmt(NORDIC.perM*R.costMul)}/m`,desc:'A groomed cross-country trail for classic and skating skiers. Needs gentle ground (max 15%) and 20 cm of snow. Nordic skiers pay €16 a day and need no lifts.',hint:'Click to lay out the trail. Click back on the start to close the loop, or press Enter.'};
   if(id==='cannon') return {name:CANNON.name,icon:CANNON.icon,cost:fmt(CANNON.cost*R.costMul),desc:CANNON.desc+` Energy ${fmt(CANNON.energy)} per day of snowmaking.`,hint:'Click next to a piste.'};
   if(id==='view:contour') return {name:'Contours',icon:'🗺️',cost:'C',desc:'',hint:''};
   if(id==='view:slope') return {name:'Slope map',icon:'📐',cost:'G',desc:'',hint:''};
@@ -1746,11 +1892,13 @@ function buildToolbar(){
   const el=$('#tools'); el.innerHTML='';
   for(const g of TOOLDEFS){ const h=document.createElement('h4'); h.textContent=g.cat; el.appendChild(h); const grid=document.createElement('div'); grid.className='tgrid';
     for(const id of g.items){ const m=toolMeta(id); const b=document.createElement('button'); b.className='tbtn'; b.dataset.tool=id;
-      b.innerHTML=`<span class="ic">${m.icon}</span>${m.name}<small>${id.startsWith('lift:')||id==='piste'?fmt((id==='piste'?PISTE.base:LIFTS[id.slice(5)].cost)*R.costMul)+'+':m.cost}</small>`;
+      b.innerHTML=`<span class="ic">${m.icon}</span>${m.name}<small>${id.startsWith('lift:')||id==='piste'||id==='nordic'?fmt((id==='piste'?PISTE.base:id==='nordic'?NORDIC.base:LIFTS[id.slice(5)].cost)*R.costMul)+'+':m.cost}</small>`;
       b.onclick=()=>{ if(id==='view:contour'){ viewContour=!viewContour; applyOverlays(); } else if(id==='view:slope'){ viewSlope=!viewSlope; applyOverlays(); } else if(id==='view:crowd'){ viewCrowd=!viewCrowd; applyOverlays(); } else setTool(tool===id?null:id); }; grid.appendChild(b); }
     el.appendChild(grid); }
 }
 function setTool(id){
+  if(id) document.body.classList.remove('tools-open');
+  { const b=$('#bBuild'); if(b){ b.classList.toggle('on',!!id&&id!=='inspect'); $('#bBuildLbl').textContent=id&&id!=='inspect'?'Build · '+toolMeta(id).name:'Build'; } }
   tool=id; draft=null; ghost.visible=false; previewLine.visible=false; previewRibbon.visible=false; hideTip();
   document.querySelectorAll('.tbtn').forEach(b=>b.classList.toggle('on',b.dataset.tool===id));
   ringLine.visible=!!(id&&id.startsWith('b:')&&!BLD[id.slice(2)].mountain);
@@ -1762,14 +1910,15 @@ function renderToolInfo(){
   const el=$('#toolinfo'); if(!tool){ el.classList.add('hidden'); return; }
   const m=toolMeta(tool); el.classList.remove('hidden');
   let extra='';
+  if(tool==='nordic'&&draft&&draft.pts.length>=2){ const info=trailInfo(draft.pts); extra=`<p>Draft: ${(info.lenM/1000).toFixed(2)} km · steepest ${Math.round(info.maxG*100)}% · ${fmt(trailCost(info).cost)}</p>`; }
   if(tool==='piste'&&draft&&draft.pts.length>=2){ const info=analyzePiste(draft.pts), c=pisteCost(info);
     extra=`<p>Draft: <b style="color:#fff">${DIFF[info.diff].n}</b> · ${fint(info.lenM)} m · drop ${fint(info.drop)} m · avg ${Math.round(info.avgG*100)}% · max ${Math.round(info.maxG*100)}% · ${fmt(c.cost)}</p>`; }
   if(tool==='piste') extra+=`<div class="sec" style="margin-top:10px">Route mode</div><div class="seg" id="routeSeg">${['free','green','blue','red','black'].map(k=>`<button data-rd="${k}" class="${routeDiff===k?'on':''}">${k==='free'?'Freehand':`<i class="dot" style="background:#${DIFF[k].c.toString(16).padStart(6,'0')}"></i>${DIFF[k].n}`}</button>`).join('')}</div><p style="font-size:12px">${routeDiff==='free'?'Click points to draw the piste yourself.':`Click a destination: the piste finds its own way down, adding switchbacks so it stays ${DIFF[routeDiff].n.toLowerCase()}.`}</p>`;
   if(draft) extra+=`<canvas id="profile" width="800" height="160"></canvas>`;
-  if(tool==='piste'&&draft&&draft.pts.length>=2) extra+=`<div class="row"><button class="primary" id="bFinish">Finish piste (Enter)</button><button id="bUndoPt">Undo point</button><button id="bCancel">Cancel</button></div>`;
+  if((tool==='piste'||tool==='nordic')&&draft&&draft.pts.length>=2) extra+=`<div class="row"><button class="primary" id="bFinish">${tool==='nordic'?'Finish trail':'Finish piste'} (Enter)</button><button id="bUndoPt">Undo point</button><button id="bCancel">Cancel</button></div>`;
   else if(draft) extra+=`<div class="row"><button id="bCancel">Cancel (Esc)</button></div>`;
   el.innerHTML=`<h3>${m.icon} ${m.name} ${m.cost?`<span style="color:var(--warn);font-weight:500"> · ${m.cost}</span>`:''}</h3><p>${m.desc}</p>${m.hint?`<p style="color:#cfe3f5">${m.hint}</p>`:''}${extra}`;
-  const f=$('#bFinish'); if(f) f.onclick=finishPiste; const u=$('#bUndoPt'); if(u) u.onclick=()=>{ draft.pts.pop(); if(!draft.pts.length) draft=null; routeCache=null; renderToolInfo(); updatePreview(); };
+  const f=$('#bFinish'); if(f) f.onclick=()=>tool==='nordic'?finishTrail():finishPiste(); const u=$('#bUndoPt'); if(u) u.onclick=()=>{ draft.pts.pop(); if(!draft.pts.length) draft=null; routeCache=null; renderToolInfo(); updatePreview(); };
   document.querySelectorAll('#routeSeg [data-rd]').forEach(b=>b.onclick=()=>{ routeDiff=b.dataset.rd; routeCache=null; renderToolInfo(); });
   const c=$('#bCancel'); if(c) c.onclick=()=>{ draft=null; previewLine.visible=false; previewRibbon.visible=false; renderToolInfo(); };
   if(draft) updatePreview();
@@ -1862,6 +2011,12 @@ function updatePreview(){
     const c=pisteCost(info);
     showTip(`${DIFF[info.diff].n} · ${fint(info.lenM)} m · drop ${fint(info.drop)} m\nThis leg: avg ${Math.round(seg.avgG*100)}% · steepest ${Math.round(seg.maxG*100)}% · total ${fmt(c.cost)}${bad?'\n✖ '+(noRoute?`No ${DIFF[routeDiff].n.toLowerCase()} route to here — pick a lower or nearer point`:seg.uphill?'Pistes must go downhill':'Too steep (cliff)'):''}`,cx,cy); return;
   }
+  if(tool==='nordic'){
+    if(!draft){ showTip(`Click to start a nordic trail\n${fint(altAt(x,z))} m · ${slTxt}`,cx,cy); previewLine.visible=false; previewRibbon.visible=false; return; }
+    const close=draft.pts.length>=3&&Math.hypot(x-draft.pts[0][0],z-draft.pts[0][1])<14, pts=[...draft.pts,close?draft.pts[0]:[x,z]], info=trailInfo(pts), seg=trailInfo(draft.pts.slice(-1).concat([close?draft.pts[0]:[x,z]]));
+    setRibbon(info); setPreview(info.dn.map(([a,b])=>new THREE.Vector3(a,H(a,b)+1.4,b)),seg.maxG>.16?0xff5a5a:0x7fc4ff);
+    drawProfile({d:info.cum.map(v=>v*UNIT_M),hm:info.hs.map(altOfH),cols:info.gr.map(gradeKey)});
+    showTip(`Nordic trail · ${(info.lenM/1000).toFixed(2)} km · climb ${fint(info.drop)} m · steepest ${Math.round(info.maxG*100)}%\n${fmt(trailCost(info).cost)}${close?' · click to close the loop':''}${seg.maxG>.16?'\n✖ Too steep for a nordic trail (max 15%)':''}`,cx,cy); return; }
   if(tool==='cannon'){ const p=nearestPiste(x,z,25); showTip(p?`Snow cannon for "${p.name}" · ${fmt(CANNON.cost*R.costMul)}`:'Place next to a piste',cx,cy); }
 }
 function foundOK(x,z){
@@ -1897,6 +2052,13 @@ function onClick(cx,cy){
     const endLift=S.lifts.find(l=>Math.hypot(l.ax-x,l.az-z)<35); const nearV=Math.hypot(x-S.village.x,z-S.village.z)<60;
     if((endLift||nearV)&&draft.pts.length>=2){ finishPiste(); return; }
     renderToolInfo(); updatePreview(); return; }
+  if(tool==='nordic'){
+    if(!inWorld(x,z)){ toast('✖ Outside your land concession'); return; }
+    if(!draft){ draft={pts:[[x,z]]}; renderToolInfo(); return; }
+    const last=draft.pts[draft.pts.length-1]; if(Math.hypot(x-last[0],z-last[1])<5) return;
+    const close=draft.pts.length>=3&&Math.hypot(x-draft.pts[0][0],z-draft.pts[0][1])<14, nx=close?draft.pts[0]:[x,z];
+    if(trailInfo([last,nx]).maxG>.16){ toast('✖ Too steep for a nordic trail (max 15%)'); return; }
+    draft.pts.push(nx); if(close){ finishTrail(); return; } renderToolInfo(); updatePreview(); return; }
   if(tool==='cannon'){ const pst=nearestPiste(x,z,25); if(!pst){ toast('✖ Place next to a piste'); return; } const cost=Math.round(CANNON.cost*R.costMul); if(S.money<cost){ toast('✖ Not enough money'); return; }
     S.money-=cost; const c={id:S.nextId++,x,z,piste:pst.id,rot:Math.random()*6}; S.cannons.push(c); makeCannonMesh(c); pushUndo('cannon',c,cost); addMsg(`❄️ Snow cannon installed on "${pst.name}".`); afterBuild(); return; }
 }
@@ -1912,6 +2074,7 @@ function refreshDayState(){
   const D=dateOf(S.day), ski=isSki(D), summer=isSummer(D);
   for(const p of S.pistes){ if(p.depth===undefined) p.depth=0; const nC=S.cannons.filter(c=>c.piste===p.id).length; p.cov=Math.min(1,nC*1000/Math.max(200,p.lengthM)); p.depth=snowAt(p.minAlt)+p.art*p.cov; p.open=ski&&!p.closed&&p.depth>=30&&!p.avyClosed; }
   for(const l of S.lifts) l.running=liftRuns(l,ski,summer);
+  for(const t of S.trails||[]){ t.open=ski&&!t.closed&&snowAt(t.minAlt)>=20; styleTrail(t); }
   respawnAgents();
 }
 function removeObj(o){
@@ -1919,6 +2082,7 @@ function removeObj(o){
   if(o.kind==='lift'){ const l=o.o; world.remove(l.mesh); S.lifts.splice(S.lifts.indexOf(l),1); if(l.badge){ l.badge.remove(); l.badge=null; } for(const a of [...(l.q||[])]) spawnAgent(a); l.q=[]; }
   if(o.kind==='piste'){ const p=o.o; world.remove(p.mesh); S.pistes.splice(S.pistes.indexOf(p),1); S.cannons.filter(c=>c.piste===p.id).forEach(c=>c.piste=null); }
   if(o.kind==='cannon'){ const c=o.o; world.remove(c.mesh); S.cannons.splice(S.cannons.indexOf(c),1); }
+  if(o.kind==='trail'){ const t=o.o; world.remove(t.mesh); S.trails.splice(S.trails.indexOf(t),1); }
   for(let i=undoStack.length-1;i>=0;i--) if(undoStack[i].o===o.o) undoStack.splice(i,1);
 }
 const liftValue=l=>(LIFTS[l.type].cost+LIFTS[l.type].perM*l.lenM)*R.costMul;
@@ -1928,6 +2092,7 @@ function demolish(o){
   if(o.kind==='lift'){ refund=liftValue(o.o)*.4; name=o.o.name; }
   if(o.kind==='piste'){ const p=o.o; refund=(PISTE.base+PISTE.perM*p.lengthM)*R.costMul*.2; name=p.name; }
   if(o.kind==='cannon'){ refund=CANNON.cost*R.costMul*.4; name='Snow cannon'; }
+  if(o.kind==='trail'){ refund=(NORDIC.base+NORDIC.perM*o.o.lengthM)*R.costMul*.25; name=o.o.name; }
   removeObj(o); S.money+=refund; addMsg(`💥 Demolished ${name} (+${fmt(refund)}).`); hideInspector(); afterBuild();
 }
 const undoStack=[];
@@ -1990,6 +2155,12 @@ function showInspector(o){
     if(d.beds){ const occ=S.today&&caps().beds?S.today.guests/caps().beds:0; h+=`<div class="kv"><span>Beds · occupancy today</span><span>${d.beds} · ${Math.round(occ*100)}%</span></div>`; }
     if(d.meals) h+=`<div class="kv"><span>Meals per day</span><span>${d.meals}</span></div>`;
     if(d.parking) h+=`<div class="kv"><span>Parking spaces</span><span>${d.parking}</span></div>`;
+  } else if(o.kind==='trail'){ const t=o.o;
+    h=`<h3>⛷️ ${t.name} <span style="color:var(--muted);font-weight:400">· Nordic trail</span></h3>
+    <div class="kv"><span>Status</span><span class="${t.open?'pos':'neg'}">${t.closed?'Closed by you':t.open?'Open':isSki(D)?'Not enough snow (needs 20 cm)':'Out of season'}</span></div>
+    <div class="kv"><span>Length · steepest</span><span>${(t.lengthM/1000).toFixed(2)} km · ${Math.round(t.maxG*100)}%</span></div>
+    <div class="kv"><span>Lowest point · snow</span><span>${fint(t.minAlt)} m · ${Math.round(snowAt(t.minAlt))} cm</span></div>
+    <div class="kv"><span>Nordic skiers today</span><span>${fint(S.today?.nordic||0)} across all trails</span></div>`;
   } else { const c=o.o, p=S.pistes.find(p=>p.id===c.piste);
     h=`<h3>❄️ Snow cannon</h3><div class="kv"><span>Serves</span><span>${p?p.name:'<span class="neg">no piste</span>'}</span></div><div class="kv"><span>Status</span><span>${p&&p.making?'Making snow':'Idle'}</span></div><div class="kv"><span>Snowmaking</span><span>${S.snowmaking?'Enabled':'Disabled (Finance tab)'}</span></div>`; }
   if(o.kind==='lift'){ const l=o.o; h+=`<div class="row">`;
@@ -1997,7 +2168,7 @@ function showInspector(o){
     if((l.cond??100)<92){ const oc=overhaulCost(l); h+=`<button id="iOver" ${S.money<oc?'disabled':''}>🔧 Overhaul · ${fmt(oc)}</button>`; }
     h+=`</div>`; }
   h+=`<div class="row">`;
-  if(o.kind==='lift'||o.kind==='piste') h+=`<button id="iToggle">${o.o.closed?'Reopen':o.kind==='lift'?'Close lift':'Close piste'}</button>`;
+  if(o.kind==='lift'||o.kind==='piste'||o.kind==='trail') h+=`<button id="iToggle">${o.o.closed?'Reopen':o.kind==='lift'?'Close lift':o.kind==='trail'?'Close trail':'Close piste'}</button>`;
   if(o.kind==='piste') h+=`<button id="iRedraw" title="Remove it and draw a new line from the same start (50% refund)">〰️ Redraw</button>`;
   if(!(o.kind==='building'&&o.o.type==='hall')) h+=`<button class="danger" id="iDemo">Demolish</button>`;
   h+=`<button id="iClose">Done</button></div>`;
@@ -2011,7 +2182,7 @@ function showInspector(o){
   $('#iClose').onclick=hideInspector;
   // selection ring
   let cx,cz,r; if(o.kind==='lift'){ cx=(o.o.ax+o.o.bx)/2; cz=(o.o.az+o.o.bz)/2; r=Math.hypot(o.o.bx-o.o.ax,o.o.bz-o.o.az)/2+10; }
-  else if(o.kind==='piste'){ const m=o.o.path.pts[Math.floor(o.o.path.pts.length/2)]; cx=m.x; cz=m.z; r=20; }
+  else if(o.kind==='piste'||o.kind==='trail'){ const m=o.o.path.pts[Math.floor(o.o.path.pts.length/2)]; cx=m.x; cz=m.z; r=20; }
   else { cx=o.o.x; cz=o.o.z; r=(o.o.r||5)+4; }
   drawRing(selRing,cx,cz,r); selRing.visible=true;
 }
@@ -2046,11 +2217,11 @@ function updateHUD(){
   $('#tRep').title=`Reputation ${Math.round(S.rep)}/100`;
   document.querySelectorAll('#speedBtns button').forEach(b=>b.classList.toggle('on',+b.dataset.speed===speed));
 }
-function addMsg(t,type=''){ if(!S) return; const D=dateOf(S.day); S.msgs.unshift({t,type,d:`${D.dom} ${MNAME[D.month]} Y${D.year}`}); if(S.msgs.length>80) S.msgs.pop(); if(sideTab==='news') renderSide(); }
+function addMsg(t,type=''){ if(!S) return; if(!document.body.classList.contains('side-open')&&(type==='bad'||type==='warn')) document.querySelector('[data-tab="news"]')?.classList.add('ping'); const D=dateOf(S.day); S.msgs.unshift({t,type,d:`${D.dom} ${MNAME[D.month]} Y${D.year}`}); if(S.msgs.length>80) S.msgs.pop(); if(sideTab==='news') renderSide(); }
 function toast(t){ const el=document.createElement('div'); el.className='toast'; el.innerHTML=t; $('#toasts').appendChild(el); setTimeout(()=>el.remove(),4600); }
 function renderSide(){
   if(!S) return; const el=$('#sideBody'); const C=caps(), T=S.today;
-  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===sideTab));
+  const sOpen=document.body.classList.contains('side-open'); document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',sOpen&&b.dataset.tab===sideTab)); if(!sOpen) return;
   if(sideTab==='news'){ el.innerHTML=S.msgs.map(m=>`<div class="msg ${m.type}"><span class="d">${m.d}</span>${m.t}</div>`).join('')||'<p style="color:var(--muted)">No news yet.</p>'; return; }
   if(sideTab==='goals'){ const sc=S.scenario&&SCENARIOS.find(x=>x.id===S.scenario.id), dl=sc&&dateOf(S.scenario.deadline);
     el.innerHTML=(sc?`<div class="card2" style="border-color:rgba(240,168,104,.4);margin-top:0"><div class="top"><b>${sc.icon} ${sc.name}</b><span class="${S.scenario.done==='won'?'pos':S.scenario.done==='lost'?'neg':''}">${S.scenario.done==='won'?'Completed':S.scenario.done==='lost'?'Out of time':'In progress'}</span></div><p><b style="color:var(--fg)">Goal:</b> ${sc.goal}</p><p>${sc.prog()}</p><p>Deadline: end of year ${sc.years}${S.scenario.done?'':` · ${fint(Math.max(0,S.scenario.deadline-S.day))} days left`}</p></div>`:'')+`<p style="color:var(--muted);margin-top:0">Complete goals to earn bonus cash. Your career has no end — see how far you can take it.</p>`+GOALS.map(g=>{ const d=S.goalsDone.includes(g.id); return `<div class="goal ${d?'done':''}"><span>${d?'✅':'⬜'}</span><span style="flex:1">${g.t}</span><span style="color:var(--warn)">${fmt(g.r)}</span></div>`; }).join(''); return; }
@@ -2108,6 +2279,7 @@ function renderSide(){
       <div class="kv"><span>Parking spaces</span><span>${fint(C.parking)}</span></div>
       <div class="kv"><span>Lift capacity</span><span>${fint(S.lifts.reduce((a,l)=>a+LIFTS[l.type].cap,0))}/h (${openL} of ${S.lifts.length} running)</span></div>
       <div class="kv"><span>Meals per day</span><span>${fint(C.meals)}</span></div>
+      ${S.trails.length?`<div class="kv"><span>Nordic trails</span><span>${trailKm().toFixed(1)} km · ${fint(T?.nordic||0)} skiers today</span></div>`:''}
       <div class="kv"><span>Grooming</span><span>${C.groomKm} km of ${km.toFixed(1)} km</span></div>
       <div class="kv"><span>Services</span><span>${C.amen.size}/8 kinds</span></div>
       ${sp?`<div class="sec">Guest satisfaction today: ${Math.round(T.sat*100)}%</div>`+Object.entries(sp).map(([k,v])=>`<div class="kv"><span>${k[0].toUpperCase()+k.slice(1)}</span><span class="${v>.7?'pos':v<.4?'neg':''}">${Math.round(v*100)}%</span></div>`).join(''):''}
@@ -2193,6 +2365,8 @@ function helpModal(){
   <p><b>Guests:</b> beginners ski green (a little blue), intermediates blue and red, experts red and black. Build terrain for all three. Lifts show ⏳ wait badges; long queues hurt satisfaction — upgrade busy lifts from the inspector.</p>
   <p><b>Business:</b> book events and marketing in 🎪 Events. Rival resorts grow every year, wages rise 3% a year and profit is taxed at 22% — keep improving to stay on top. Lifts age: overhaul them before they break down.</p>
   <p><b>Piste tools:</b> pick a <b>route mode</b> (green, blue, red, black) and just click where the piste should end — it finds its own way down with switchbacks. Inspect a piste to <b>regrade</b> it with earthworks (makes it easier) or <b>redraw</b> its line.</p>
+  <p><b>Nordic:</b> lay out cross-country trails on gentle ground (Build → Nordic). They need no lifts and bring their own visitors. Add a Biathlon Range beside a trail to host the Biathlon World Cup.</p>
+  <p><b>Night grooming:</b> with day/night on, snowcats from your grooming depots work the pistes after dark.</p>
   <p><b>Staff:</b> the 👥 Staff tab shows your team. Short-staffed lifts load slowly, too few patrollers means accidents, and low wages hurt morale. Automatic hiring is on by default.</p>
   <p><b>Guests:</b> with Inspect, click any skier or hiker to meet them and follow them with the camera. Their reviews appear in the 📊 Resort tab.</p>
   <p><b>Scenarios &amp; backups:</b> try short challenges from the main menu (they have their own autosave). Use 💾 → Export to keep a backup file of your career.</p>
@@ -2214,6 +2388,7 @@ function saveData(){
     pistes:S.pistes.map(p=>({id:p.id,pts:p.pts,name:p.name,closed:p.closed,art:p.art})),
     buildings:S.buildings.map(b=>({id:b.id,type:b.type,x:b.x,z:b.z,rot:b.rot,y:b.y})),
     cannons:S.cannons.map(c=>({id:c.id,x:c.x,z:c.z,piste:c.piste,rot:c.rot})),
+    trails:(S.trails||[]).map(t=>({id:t.id,pts:t.pts,name:t.name,closed:t.closed})),
     goalsDone:S.goalsDone,nextId:S.nextId,negDays:S.negDays,record:S.record,season:S.season,year:S.year,lastYear:S.lastYear,bestYearProfit:S.bestYearProfit,hist:S.hist,msgs:S.msgs.slice(0,40),today:S.today,
     costIdx:S.costIdx,passPrice:S.passPrice,passHolders:S.passHolders,booked:S.booked,active:S.active,campaigns:S.campaigns,avy:S.avy,fresh3:S.fresh3,avyControl:S.avyControl,winterType:S.winterType,rivals:S.rivals,tut:S.tut,
     savedAt:Date.now()};
@@ -2257,13 +2432,14 @@ async function loadGame(key=SAVEKEY){
   let data=typeof key==='object'?key:null; if(!data){ try{ data=JSON.parse(localStorage.getItem(key)); }catch(e){} } if(!data) return false;
   AUTOKEY=data.scenario?SCENKEY:SAVEKEY;
   clearWorld(); await withBusy('Loading terrain…',loadTerrain(REGIONS.find(r=>r.id===data.regionId)||REGIONS[1]));
-  S={...data,lifts:[],pistes:[],buildings:[],cannons:[]}; S.villageAlt=altAt(S.village.x,S.village.z);
+  S={...data,lifts:[],pistes:[],buildings:[],cannons:[],trails:[]}; S.villageAlt=altAt(S.village.x,S.village.z);
   for(const b of data.buildings){ const d=BLD[b.type]; const o={...b,r:Math.hypot(d.size[0],d.size[2])/2}; { const hs=footprint(o.type,o.x,o.z,o.rot).map(([a,c])=>H(a,c)); o.y=hs.reduce((a,c)=>a+c,0)/hs.length; } S.buildings.push(o); flattenFor(o); makeBuildingMesh(o); clearTrees((a,c)=>Math.hypot(a-o.x,c-o.z)<o.r+2); }
   terrainChanged();
   for(const p of data.pistes) if(p.regrade) applyRegrade(regradePlan(p.pts,p.regrade));
   for(const l of data.lifts){ const o=addLift(l.type,{x:l.ax,z:l.az},{x:l.bx,z:l.bz},l.name); o.id=l.id; o.closed=l.closed; o.cond=l.cond??100; }
   for(const p of data.pistes){ const o=addPiste(p.pts,p.name); if(p.regrade) o.regrade=p.regrade; o.id=p.id; o.closed=p.closed; o.art=p.art||0; }
   for(const c of data.cannons){ const o={...c}; S.cannons.push(o); makeCannonMesh(o); }
+  for(const t of data.trails||[]){ const o=addTrail(t.pts,t.name); o.id=t.id; o.closed=t.closed; }
   clearTrees((x,z)=>Math.hypot(x-S.village.x,z-S.village.z)<12);
   ensureState(); undoStack.length=0; rebuildGraph();
   return true;
@@ -2272,7 +2448,7 @@ function ensureState(){
   S.costIdx??=1; S.passPrice??=450; S.passHolders??=0; S.booked??={}; S.active??={}; S.campaigns??={}; S.avy??=1; S.fresh3??=0; S.avyControl??=false; S.winterType??='normal';
   S.rivals??=makeRivals(); S.record??={ski:0,summer:0}; S.record.passes??=0; S.record.events??=0;
   for(const l of S.lifts){ l.cond??=100; l.q=l.q||[]; }
-  S.wageLvl??=1; S.morale??=66; S.autoStaff??=true; S.reviews??=[];
+  S.trails??=[]; S.wageLvl??=1; S.morale??=66; S.autoStaff??=true; S.reviews??=[];
   if(!S.staff){ const D=dateOf(S.day); S.staff=staffNeed(isSki(D)?'ski':isSummer(D)?'summer':'off'); }
 }
 function clearWorld(){ document.querySelectorAll('#badges .badge').forEach(e=>e.remove());  while(world.children.length) world.remove(world.children[0]); agents=[]; agentMode='none'; agentMesh.count=0; hideInspector(); }
@@ -2280,7 +2456,7 @@ function clearWorld(){ document.querySelectorAll('#badges .badge').forEach(e=>e.
 // ================= flow =================
 function showTitle(){
   menuMode=true; founding=false; $('#title').classList.remove('hidden'); $('#titleMain').classList.remove('hidden'); $('#titleRegions').classList.add('hidden');
-  ['#top','#tools','#side','#toolinfo','#banner'].forEach(s=>$(s).classList.add('hidden'));
+  ['#top','#tools','#side','#toolinfo','#banner','#bBuild'].forEach(s=>$(s).classList.add('hidden')); document.body.classList.remove('tools-open','side-open');
   let has=false; try{ has=!!localStorage.getItem(SAVEKEY); }catch(e){} $('#bContinue').classList.toggle('hidden',!has); $('#bNew').classList.toggle('primary',!has); if(has) $('#titleMain').prepend($('#bContinue')); $('#bLoad').classList.remove('hidden');
   renderTut();
 }
@@ -2304,7 +2480,7 @@ function beginFounding(){
 function startCareer(x,z){
   founding=false; $('#banner').classList.add('hidden'); ringLine.visible=false; hideTip(); applyOverlays();
   S={regionId:R.id,village:{x,z},money:R.money,day:0,rep:50,ticket:42,summerTicket:22,snowmaking:true,loan:0,snow:initSnow(),anom:0,wx:{prec:0,T:12,type:'sun',fresh:0},
-     lifts:[],pistes:[],buildings:[],cannons:[],goalsDone:[],nextId:1,negDays:0,record:{ski:0,summer:0},season:emptyStats('Autumn'),year:emptyStats('Year 1'),lastYear:null,bestYearProfit:0,hist:[],msgs:[],today:null,tut:0};
+     lifts:[],pistes:[],buildings:[],cannons:[],trails:[],goalsDone:[],nextId:1,negDays:0,record:{ski:0,summer:0},season:emptyStats('Autumn'),year:emptyStats('Year 1'),lastYear:null,bestYearProfit:0,hist:[],msgs:[],today:null,tut:0};
   const sc=pendingScenario; pendingScenario=null; AUTOKEY=sc?SCENKEY:SAVEKEY;
   if(sc){ S.scenario={id:sc.id,deadline:sc.years*365}; if(sc.money) S.money=sc.money; if(sc.loan) S.loan=sc.loan; if(sc.dry) S.winterType='dry'; S.tut=null; }
   ensureState(); undoStack.length=0;
@@ -2315,7 +2491,7 @@ function startCareer(x,z){
   enterGame(); if(sc){ addMsg(`🎯 Scenario: ${sc.name}. Goal: ${sc.goal} within ${sc.years} years.`,'good'); openModal(`<h2>${sc.icon} ${sc.name}</h2><p>${sc.desc}</p><p><b>Goal:</b> ${sc.goal} by the end of year ${sc.years}.</p><p style="color:var(--muted)">Track your progress in the Goals tab.</p><div style="text-align:right"><button class="primary" id="mClose">Let's go</button></div>`); $('#mClose').onclick=closeModal; } else helpModal(); saveGame(true);
 }
 function enterGame(){
-  menuMode=false; ['#top','#tools','#side'].forEach(s=>$(s).classList.remove('hidden')); $('#title').classList.add('hidden');
+  menuMode=false; ['#top','#tools','#side','#bBuild'].forEach(s=>$(s).classList.remove('hidden')); $('#title').classList.add('hidden');
   buildToolbar(); setTool(null); rebuildGraph(); refreshDayState(); updateVisuals(); updateHUD(); sideTab='news'; renderSide();
   setAgentMode(S.today?.mode||'off',Math.min(MAXA,Math.round((S.today?.visitors||20)/3)));
   speed=1; tod=.36; flyTo(S.village.x,S.village.z,420); renderTut(); updateUndoBtn(); applyOverlays();
@@ -2343,11 +2519,13 @@ addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); undo(); return; }
   if(e.key==='Escape'){ if(draft){ draft=null; previewLine.visible=false; previewRibbon.visible=false; renderToolInfo(); } else if(tool) setTool(null); else hideInspector(); }
   if(e.key==='Enter'&&tool==='piste') finishPiste();
+  if(e.key==='Enter'&&tool==='nordic') finishTrail();
   if(e.key.toLowerCase()==='r'&&tool&&tool.startsWith('b:')){ toolRot=(toolRot+Math.PI/2)%(Math.PI*2); updatePreview(); }
 });
 addEventListener('keyup',e=>{ keys[e.key.toLowerCase()]=false; });
 $('#speedBtns').onclick=e=>{ const b=e.target.closest('button'); if(b){ speed=+b.dataset.speed; updateHUD(); } };
-$('#tabs').onclick=e=>{ const b=e.target.closest('button'); if(b){ sideTab=b.dataset.tab; renderSide(); } };
+$('#tabs').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; const open=document.body.classList.contains('side-open'); b.classList.remove('ping'); if(open&&sideTab===b.dataset.tab) document.body.classList.remove('side-open'); else { sideTab=b.dataset.tab; document.body.classList.add('side-open'); } renderSide(); };
+$('#bBuild').onclick=()=>{ document.body.classList.toggle('tools-open'); };
 $('#bSave').onclick=()=>slotsModal('save');
 $('#bLoad').onclick=()=>slotsModal('load');
 $('#bUndo').onclick=()=>{ if(S) undo(); };
@@ -2395,7 +2573,7 @@ function loop(now){
       const gust=S.wx.storm?(40+Math.sin(t*.7)*15)*dt:0; for(let i=0;i<PCOUNT;i++){ let y=pPos[i*3+1]-fall*(.7+(i%7)*.08); if(y<0) y+=320; pPos[i*3+1]=y; if(snow) pPos[i*3]+=Math.sin(t+i)*.03; if(gust){ let x=pPos[i*3]+gust*(.8+(i%5)*.1); if(x>350) x-=700; pPos[i*3]=x; } }
       particles.position.set(cx,cy-40,cz); pGeo.attributes.position.needsUpdate=true; }
   }
-  lighting(dt); updateBadges(); sndTick();
+  lighting(dt); updateGroomers(dt); updateBadges(); sndTick();
   sky.position.copy(camera.position);
   renderer.render(scene,camera);
 }
@@ -2404,7 +2582,7 @@ function loop(now){
 controls.autoRotate=true; controls.autoRotateSpeed=.3; camera.position.set(0,1100,1500);
 requestAnimationFrame(loop);
 loadTerrain(chosenRegion).then(()=>{ updateVisuals(); $('#loading').remove(); showTitle(); });
-window.__game={staffNeed,staffTick,personaOf,reviewFor,pickAgent,SCENARIOS,scenariosModal,get agents(){return agents;},autoRoute,regradePlan,regradePiste,exportSave,saveData,get undoStack(){return undoStack;},undo,doUpgrade,upgradeInfo,EVENTS,CAMPAIGNS,saveGame,loadGame,get tod(){return tod;},set tod(v){tod=v;},scene,get trees(){return trees;},treeCones,treeSnow,Hany,loadTerrain,REGIONS,TU,get S(){return S;},simulateDay,setTool,onClick,pickTerrain,H,startCareer,R:()=>R,camera,controls,analyzePiste,liftInfo,addLift,addPiste,afterBuild,addBuilding,checkBuilding,flyTo,set speed(v){speed=v;}};
+window.__game={trailInfo,addTrail,finishTrail,get cats(){return cats;},updateGroomers,staffNeed,staffTick,personaOf,reviewFor,pickAgent,SCENARIOS,scenariosModal,get agents(){return agents;},autoRoute,regradePlan,regradePiste,exportSave,saveData,get undoStack(){return undoStack;},undo,doUpgrade,upgradeInfo,EVENTS,CAMPAIGNS,saveGame,loadGame,get tod(){return tod;},set tod(v){tod=v;},scene,get trees(){return trees;},treeCones,treeSnow,Hany,loadTerrain,REGIONS,TU,get S(){return S;},simulateDay,setTool,onClick,pickTerrain,H,startCareer,R:()=>R,camera,controls,analyzePiste,liftInfo,addLift,addPiste,afterBuild,addBuilding,checkBuilding,flyTo,set speed(v){speed=v;}};
 </script>
 <script>
 setTimeout(()=>{ const l=document.getElementById('loading'); if(l) l.textContent='Could not load the 3D engine. Check your internet connection and reload.'; },15000);
