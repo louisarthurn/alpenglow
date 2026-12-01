@@ -1034,7 +1034,7 @@ fetch('gondola.bin').then(r=>r.ok?r.arrayBuffer():null).then(buf=>{ if(!buf) ret
     for(let t=0;t<nf;t++){ const a=I[t*3],b=I[t*3+1],c=I[t*3+2]; if(Math.max(C[a],C[b],C[c])!==cls) continue;
       for(const v of [a,b,c]){ if(map[v]<0){ map[v]=pos.length/3; pos.push(P[v*3]/1000,P[v*3+1]/1000,P[v*3+2]/1000); } idx.push(map[v]); } }
     const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); return toCreasedNormals(g,.6); };
-  gondolaModel={body:part(0),frame:part(1)}; delete carrierGeos.gondola;
+  gondolaModel={body:part(0),frame:part(1),glass:part(2)}; delete carrierGeos.gondola;
   if(S) for(const l of S.lifts) if(l.type==='gondola'&&l.mesh){ world.remove(l.mesh); buildLiftMesh(l); }
 }).catch(()=>{});
 function carrierGeo(type){
@@ -1043,7 +1043,7 @@ function carrierGeo(type){
   const ex=(w,h,d,r,y)=>new THREE.ExtrudeGeometry(roundRect(w,h,r),{depth:d,bevelEnabled:true,bevelSize:.12,bevelThickness:.12,bevelSegments:2,curveSegments:5}).translate(0,y,-d/2);
   let G;
   if(type==='tbar') G={frame:[boxGeo(.14,3.2,.14,0,-1.6,0),boxGeo(2.2,.16,.16,0,-3.2,0),boxGeo(.5,.3,.3,0,-.1,0)],body:[boxGeo(.5,.22,.22,-.85,-3.2,0),boxGeo(.5,.22,.22,.85,-3.2,0)]};
-  else if(type==='gondola'&&gondolaModel) G={body:[gondolaModel.body.clone()],frame:[gondolaModel.frame.clone()],glass:[new THREE.BoxGeometry(2.2,.95,1.76).translate(.28,-2.76,0)]};
+  else if(type==='gondola'&&gondolaModel) G={body:[gondolaModel.body.clone()],frame:[gondolaModel.frame.clone()],glass:[gondolaModel.glass.clone()]};
   else if(type==='gondola') G={body:[ex(2.5,2.9,2.3,.7,-3.05)],glass:[ex(2.58,1.05,2.38,.4,-2.55)],frame:[boxGeo(.18,1.5,.18,0,-.85,0),boxGeo(.9,.35,.4,0,-.1,0),boxGeo(1.2,.15,1.2,0,-1.55,0)]};
   else { const W=type==='chair6'?5:3.4;
     G={body:[boxGeo(W,.28,1.15,0,-3.1,.32),boxGeo(W,1.15,.22,0,-2.5,-.3)],
@@ -1052,7 +1052,7 @@ function carrierGeo(type){
   const out={}; for(const k in G) out[k]=mergeGeometries(G[k].map(g=>g.index?g.toNonIndexed():g).map(g=>{ if(g.attributes.uv) g.deleteAttribute('uv'); return g; }));
   return carrierGeos[type]=out;
 }
-const frameMat=new THREE.MeshLambertMaterial({color:0x2c3036}), cabGlass=new THREE.MeshLambertMaterial({color:0x223548,transparent:true,opacity:.82}), bubbleMat=new THREE.MeshLambertMaterial({color:0xff9a3c,transparent:true,opacity:.45,side:THREE.DoubleSide,depthWrite:false});
+const frameMat=new THREE.MeshLambertMaterial({color:0x2c3036}), cabGlass=new THREE.MeshLambertMaterial({color:0x223548,transparent:true,opacity:.82}), gondGlass=new THREE.MeshPhongMaterial({color:0x34495e,specular:0x99aabb,shininess:60,transparent:true,opacity:.78}), bubbleMat=new THREE.MeshLambertMaterial({color:0xff9a3c,transparent:true,opacity:.45,side:THREE.DoubleSide,depthWrite:false});
 function makePath(pts){ const cum=[0]; for(let i=1;i<pts.length;i++) cum.push(cum[i-1]+pts[i].distanceTo(pts[i-1])); return {pts,cum,total:cum[cum.length-1]}; }
 function samplePath(P,s,out){
   s=clamp(s,0,P.total); let lo=0,hi=P.cum.length-1;
@@ -1140,7 +1140,7 @@ function buildLiftMesh(l){
   l.up=makePath(up); l.down=makePath(down); l.loop=makePath([...up,...down,up[0].clone()]);
   l.nCar=Math.max(2,Math.floor(l.loop.total/d.spacing)); l.spacing=l.loop.total/l.nCar; l.phase=l.phase||0;
   const cg=carrierGeo(l.type), bodyMat=new THREE.MeshLambertMaterial({color:d.color}); l.carriers=[];
-  for(const k of ['body','frame','glass']) if(cg[k]){ const im=new THREE.InstancedMesh(cg[k],k==='body'?bodyMat:k==='frame'?frameMat:l.type==='chair6'?bubbleMat:cabGlass,l.nCar); im.castShadow=k!=='glass'; im.frustumCulled=false; g.add(im); l.carriers.push(im); }
+  for(const k of ['body','frame','glass']) if(cg[k]){ const im=new THREE.InstancedMesh(cg[k],k==='body'?bodyMat:k==='frame'?frameMat:l.type==='chair6'?bubbleMat:l.type==='gondola'?gondGlass:cabGlass,l.nCar); im.castShadow=k!=='glass'; im.frustumCulled=false; g.add(im); l.carriers.push(im); }
   world.add(g); l.mesh=g; placeCarriers(l);
 }
 function placeCarriers(l){
