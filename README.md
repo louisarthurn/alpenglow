@@ -2,6 +2,8 @@
 
 A browser-based 3D ski resort management game set in real Swiss Alps terrain.
 
+**Play it online:** https://louisarthurn.github.io/alpenglow/
+
 ## Play locally
 
 ```bash
