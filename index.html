@@ -632,6 +632,11 @@ function H(x,z){
   const tx=clamp(fx-cx,0,1), tz=clamp(fz-cz,0,1), i=cz*NV+cx;
   return lerp(lerp(Hgt[i],Hgt[i+1],tx),lerp(Hgt[i+NV],Hgt[i+NV+1],tx),tz);
 }
+function Hmesh(x,z){ // height on the actual terrain triangles (PlaneGeometry split along the b-d diagonal)
+  const fx=(x+HALF)/STEP, fz=(z+HALF)/STEP, cx=clamp(Math.floor(fx),0,N-1), cz=clamp(Math.floor(fz),0,N-1), tx=clamp(fx-cx,0,1), tz=clamp(fz-cz,0,1), i=cz*NV+cx;
+  const a=Hgt[i], d=Hgt[i+1], b=Hgt[i+NV], c=Hgt[i+NV+1];
+  return tx+tz<=1 ? a+(d-a)*tx+(b-a)*tz : c+(b-c)*(1-tx)+(d-c)*(1-tz);
+}
 const altAt=(x,z)=>R.elev0+H(x,z)*UNIT_M;
 const altOfH=h=>R.elev0+h*UNIT_M;
 function slopeAt(x,z){ const e=3; return Math.hypot((H(x+e,z)-H(x-e,z))/(2*e),(H(x,z+e)-H(x,z-e))/(2*e)); }
@@ -783,6 +788,7 @@ function updateVisuals(){
   if(skyBase.wet){ const grey=new THREE.Color(0x9aa3ad); skyBase.top.lerp(grey,.6); skyBase.hor.lerp(grey,.5); }
   if(S){
     for(const b of S.buildings) if(b.roofMesh) b.roofMesh.material.color.setHex(snowAt(altOfH(b.y))>8?0xf3f6fa:BLD[b.type].roof);
+    { const sn=snowAt(S.villageAlt)>8; for(const r of decoRoofs) r.m.color.setHex(sn?0xf3f6fa:r.c); }
     for(const p of S.pistes) stylePiste(p);
   }
 }
@@ -1003,6 +1009,7 @@ function addBuilding(type,x,z,rot,y,free){
   const d=BLD[type]; const b={id:S.nextId++,type,x,z,rot,y,r:Math.hypot(d.size[0],d.size[2])/2};
   b.patch=flattenFor(b); terrainChanged();
   S.buildings.push(b); makeBuildingMesh(b); clearTrees((a,c)=>Math.hypot(a-x,c-z)<b.r+2);
+  clearDeco(h=>Math.hypot(h.x-x,h.z-z)<b.r+2.4); if(S.roads&&S.roads.length&&!free) rebuildRoads();
   return b;
 }
 function flattenFor(b){
@@ -1021,6 +1028,129 @@ function terrainChanged(){
   tGeo.computeVertexNormals(); const tn=tGeo.attributes.normal;
   for(let i=0;i<NV*NV;i++){ tAlt[i]=altOfH(Hgt[i]); tNy[i]=tn.getY(i); }
   for(const t of trees) if(t.alive&&Math.abs(t.x)<HALF&&Math.abs(t.z)<HALF) t.y=H(t.x,t.z);
+}
+
+// ================= roads =================
+const ROAD={base:2000,perM:25,W:1.5,maxG:.25};
+const ROAD_NAMES=['Dorfstrasse','Kirchweg','Bahnhofstrasse','Talstrasse','Mühleweg','Sonnenweg','Bergstrasse','Schulweg','Gartenweg','Alpweg','Bachweg','Lindenweg'];
+const roadMat=new THREE.MeshLambertMaterial({vertexColors:true,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4});
+function smoothRoad(pts){ // Catmull-Rom through the clicked points, ~1.2 unit spacing
+  if(pts.length<2) return pts.map(p=>[p[0],p[1]]);
+  const out=[]; const P=i=>pts[clamp(i,0,pts.length-1)];
+  for(let i=0;i<pts.length-1;i++){ const p0=P(i-1),p1=P(i),p2=P(i+1),p3=P(i+2), n=Math.max(1,Math.ceil(Math.hypot(p2[0]-p1[0],p2[1]-p1[1])/1.2));
+    for(let k=0;k<n;k++){ const t=k/n,t2=t*t,t3=t2*t, f=(a,b,c,d)=>.5*(2*b+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3); out.push([f(p0[0],p1[0],p2[0],p3[0]),f(p0[1],p1[1],p2[1],p3[1])]); } }
+  out.push([pts[pts.length-1][0],pts[pts.length-1][1]]); return out;
+}
+function roadInfo(pts){
+  const dn=smoothRoad(pts), hs=dn.map(([x,z])=>H(x,z)), cum=[0]; for(let i=1;i<dn.length;i++) cum.push(cum[i-1]+Math.hypot(dn[i][0]-dn[i-1][0],dn[i][1]-dn[i-1][1]));
+  const gr=new Array(dn.length).fill(0); let maxG=0,j=0;
+  for(let i=0;i<dn.length;i++){ while(j<dn.length-1&&cum[j]-cum[i]<6) j++; const run=cum[j]-cum[i]; gr[i]=run>2?Math.abs(hs[j]-hs[i])/run:(i?gr[i-1]:0); if(run>3) maxG=Math.max(maxG,gr[i]); }
+  return {dn,hs,cum,gr,maxG,lenM:cum[cum.length-1]*UNIT_M};
+}
+const roadCost=info=>Math.round((ROAD.base+ROAD.perM*info.lenM)*R.costMul);
+function buildRoad(r){
+  const info=roadInfo(r.pts), dn=info.dn; r.lengthM=info.lenM; r.maxG=info.maxG;
+  r.path=makePath(dn.map(([x,z])=>new THREE.Vector3(x,H(x,z),z)));
+  const W=ROAD.W/2, across=[[-W-.45,0],[-W,1],[-W*.92,2],[0,2],[W*.92,2],[W,1],[W+.45,0]], cols=[lc(0x8d8676),lc(0x9a958c),lc(0x55585d),lc(0x505357)];
+  const pos=[],col=[],idx=[], n=across.length;
+  for(let i=0;i<dn.length;i++){ const [x0,z0]=dn[Math.max(0,i-1)],[x2,z2]=dn[Math.min(dn.length-1,i+1)]; const dx=x2-x0,dz=z2-z0,L=Math.hypot(dx,dz)||1, px=-dz/L, pz=dx/L, [x,z]=dn[i];
+    for(const [o,ci] of across){ const X=x+px*o, Z=z+pz*o; pos.push(X,Hmesh(X,Z)+(ci?.07:.03),Z); const c=cols[ci===2&&i%2?3:ci]; col.push(c[0],c[1],c[2]); }
+    if(i<dn.length-1) for(let k=0;k<n-1;k++){ const a=i*n+k; idx.push(a,a+1,a+n,a+1,a+n+1,a+n); } }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); g.setIndex(idx); g.computeVertexNormals();
+  const m=new THREE.Mesh(g,roadMat); m.receiveShadow=true; m.renderOrder=1; world.add(m); r.mesh=m;
+}
+function addRoad(pts,name,auto){
+  const r={id:S.nextId++,pts,name:name||nextName(ROAD_NAMES,S.roads),auto:!!auto}; buildRoad(r); S.roads.push(r);
+  const dn=r.path.pts; clearTrees((x,z)=>dn.some(v=>Math.abs(v.x-x)<2.2&&Math.abs(v.z-z)<2.2));
+  clearDeco(h=>distToPath(r,h.x,h.z)<ROAD.W/2+1.6); return r;
+}
+function rebuildRoads(){ for(const r of S.roads||[]){ world.remove(r.mesh); r.mesh.geometry.dispose(); buildRoad(r); } }
+function snapToRoad(x,z,maxD=3.5){ let best=null,bd=maxD; for(const r of S.roads||[]) for(const v of r.path.pts){ const d=Math.hypot(v.x-x,v.z-z); if(d<bd){ bd=d; best=[v.x,v.z]; } } return best||[x,z]; }
+function finishRoad(){
+  if(!draft||draft.pts.length<2){ toast('Add at least one more point'); return; }
+  const info=roadInfo(draft.pts); if(info.lenM<25){ toast('✖ Too short for a road'); return; }
+  if(info.maxG>ROAD.maxG){ toast(`✖ Too steep for a road (max ${Math.round(ROAD.maxG*100)}%) — add a bend`); return; }
+  const cost=roadCost(info); if(S.money<cost){ toast('✖ Not enough money ('+fmt(cost)+')'); return; }
+  S.money-=cost; const r=addRoad(draft.pts); pushUndo('road',r,cost); addMsg(`🛣️ Built ${r.name} — ${fint(r.lengthM)} m (${fmt(cost)}).`);
+  draft=null; previewLine.visible=false; previewRibbon.visible=false; afterBuild();
+}
+
+// ================= decorative village (looks only: no beds, no upkeep) =================
+const decoRoofs=[0x4e3420,0x5b4a3f,0x3d4046,0x6e3524,0x5a5148].map(c=>({c,m:texturize(new THREE.MeshLambertMaterial({color:c}),4)}));
+let decoMesh=null;
+function decoKit(h){
+  const k=new Kit(); let rnd=(h.s*9301+49297)%233280; const rr=()=>((rnd=(rnd*9301+49297)%233280)/233280);
+  const shut=[0x2f6b3a,0x8a2b2b,0x2d4f7a,0x3f3f3f][Math.floor(rr()*4)];
+  switch(h.k){
+    case 0: { const W=8.5+rr()*2.5, L=10+rr()*3; const t=kChalet(k,W,L,2,2.9,WOOD,WOOD,shut,rr()<.7,rr()<.5); if(rr()<.6) k.box(STONE,1,2.6,1,W*.2,t+W*.28,L*.2); break; }
+    case 1: { const W=9+rr()*3, L=11+rr()*4, f=rr()<.5?3:2; const t=kChalet(k,W,L,f,2.9,PLASTER,f===3?WOOD:PLASTER,shut,rr()<.5,f===3); if(rr()<.5) k.box(PLASTER,1.1,2.4,1.1,-W*.2,t+W*.26,-L*.25); break; }
+    case 2: { const W=8+rr()*2, L=11+rr()*4; kChalet(k,W,L,1,3.8,DWOOD,DWOOD,null,false,false); k.box(0x3a2614,.15,2.6,2.4,W/2+.06,1.9+1.3,0); break; }
+    case 3: { const W=9, L=19; kChalet(k,W,L,1,6.5,WHITE,WHITE,null,false,false);
+      for(const z of [-L/4,0,L/4]) for(const sg of [-1,1]) k.box(GLASS,.15,3.2,1.2,sg*(W/2+.02),5.2,z);
+      const tz=L/2+2.2; k.box(WHITE,4.2,17,4.2,0,6.5,tz); k.box(STONE,4.6,2,4.6,0,-1,tz); k.box(0x222222,.12,1.4,.9,0,12.5,tz+2.12);
+      k.geo(WHITE,new THREE.CylinderGeometry(1.1,1.1,.2,18).rotateX(Math.PI/2),0,13.2,tz+2.12);
+      k.geo('roof',new THREE.ConeGeometry(3.1,9,4).rotateY(Math.PI/4),0,15+4.5,tz); k.box(0xc9a43a,.12,1.6,.12,0,24.8,tz); k.box(0xc9a43a,.9,.12,.12,0,25,tz); break; }
+    case 4: { const W=11+rr()*2, L=15+rr()*4; kChalet(k,W,L,3,2.8,PLASTER,WOOD,shut,true,true); k.box(DWOOD,W*.6,.25,3,0,1.9+2.8*.9,L/2+1.5); break; }
+    case 5: { // fountain on the square
+      k.geo(STONE,new THREE.CylinderGeometry(2.6,2.8,.9,14),0,.45,0); k.geo(0x4d8fc4,new THREE.CylinderGeometry(2.2,2.2,.1,14),0,.85,0); k.geo(STONE,new THREE.CylinderGeometry(.35,.45,2.4,8),0,1.6,0); k.geo(STONE,new THREE.CylinderGeometry(.9,.5,.4,10),0,2.8,0); break; }
+  }
+  return k;
+}
+function buildDeco(){
+  if(decoMesh){ world.remove(decoMesh); decoMesh.traverse(o=>o.geometry&&o.geometry.dispose()); decoMesh=null; }
+  if(!S||!S.deco||!S.deco.length) return;
+  const all=new Map(), M=new THREE.Matrix4(), q=new THREE.Quaternion(), up=new THREE.Vector3(0,1,0), sc=new THREE.Vector3(BS,BS,BS);
+  for(const h of S.deco){
+    const hs=[[-1,-1],[1,-1],[1,1],[-1,1],[0,0]].map(([a,b])=>H(h.x+a*1.4,h.z+b*1.4)); h.y=Math.min(...hs)*.5+hs.reduce((a,c)=>a+c,0)/hs.length*.5;
+    M.compose(new THREE.Vector3(h.x,h.y,h.z),q.setFromAxisAngle(up,h.rot),sc);
+    for(const [key,geos] of decoKit(h).p){ const kk=key==='roof'?'roof'+(h.ro||0):key; if(!all.has(kk)) all.set(kk,[]); for(const g of geos){ g.applyMatrix4(M); all.get(kk).push(g); } }
+  }
+  const grp=new THREE.Group();
+  for(const [k,geos] of all){ const mat=typeof k==='string'&&k.startsWith('roof')?decoRoofs[+k.slice(4)].m:k==='glass'?glassMat:matC(k);
+    const m=new THREE.Mesh(mergeGeometries(geos),mat); m.castShadow=true; m.receiveShadow=true; grp.add(m); }
+  world.add(grp); decoMesh=grp;
+}
+function clearDeco(test){ if(!S||!S.deco) return; const n=S.deco.length; S.deco=S.deco.filter(h=>!test(h)); if(S.deco.length!==n) buildDeco(); }
+function genVillage(){
+  const vx=S.village.x, vz=S.village.z; let rs=Math.abs(Math.floor(vx*73856093^vz*19349663))%233280||7; const rng=()=>((rs=(rs*9301+49297)%233280)/233280);
+  const nearRiver=(x,z,d)=>river&&river.userData.pts.some(([rx,rz])=>Math.hypot(rx-x,rz-z)<d);
+  const blocked=(x,z,r)=>S.buildings.some(b=>Math.hypot(b.x-x,b.z-z)<b.r+r)||S.lifts.some(l=>distToSeg(x,z,l.ax,l.az,l.bx,l.bz)<r+4)||S.pistes.some(p=>distToPath(p,x,z)<p.width/2+r)||(S.trails||[]).some(t=>distToPath(t,x,z)<t.width/2+r);
+  // main street: the flattest direction through the village, shifted off the hall
+  let best=0,bs=1e9; for(let a=0;a<Math.PI;a+=Math.PI/36){ const dx=Math.cos(a),dz=Math.sin(a); let sc=0; for(const t of [-90,-60,-30,30,60,90]){ const x=vx+dx*t,z=vz+dz*t; sc+=Math.abs(H(x,z)-H(vx,vz))/Math.abs(t)+(nearRiver(x,z,5)?.15:0)+(inWorld(x,z,20)?0:.5); } if(sc<bs){ bs=sc; best=a; } }
+  const dx=Math.cos(best), dz=Math.sin(best), px=-dz, pz=dx; let off=5;
+  if(nearRiver(vx+px*off,vz+pz*off,6)||H(vx+px*8,vz+pz*8)-H(vx,vz)>H(vx-px*8,vz-pz*8)-H(vx,vz)) off=-5;
+  const mk=(t0,t1,step,ox,oy,ux,uz,wig)=>{ const out=[]; for(let t=t0;t<=t1+.01;t+=step){ const w=wig?Math.sin(t*.021+rng()*.2)*wig:0, x=ox+ux*t-uz*w, z=oy+uz*t+ux*w; if(!inWorld(x,z,18)||nearRiver(x,z,3.5)) { if(out.length) break; else continue; } out.push([x,z]); } return out; };
+  const okRoad=pts=>pts.length>=2&&roadInfo(pts).maxG<=ROAD.maxG;
+  const trim=pts=>{ while(pts.length>2&&!okRoad(pts)) pts.length-=1; return pts; };
+  // grow the main street outwards from the centre in both directions, stopping where it gets too steep
+  const half=sg=>trim(mk(0,170,15,vx+px*off,vz+pz*off,dx*sg,dz*sg,4));
+  const A=half(1), B=half(-1); const main=[...B.reverse(),...A.slice(1)];
+  if(main.length>=2) addRoad(main,'Dorfstrasse',true);
+  const sides=[];
+  for(const t of [-38,34,70,-72]){ if(rng()<.25&&Math.abs(t)>60) continue;
+    const sg=(t>0?1:-1)*(rng()<.5?1:-1), ox=vx+dx*t+px*off, oz=vz+dz*t+pz*off, L=28+rng()*22;
+    const pts=trim(mk(0,L,7,ox,oz,px*sg,pz*sg,2)); if(pts.length>=3&&!blocked(pts[pts.length-1][0],pts[pts.length-1][1],2)) sides.push(addRoad(pts,null,true)); }
+  // houses along the streets
+  const houses=[]; let church=false;
+  const tryHouse=(x,z,rot,k)=>{
+    const dc=Math.hypot(x-vx,z-vz); if(dc<7.5&&k!==5) return false;
+    const pr=dc<24?.95:dc<38?.7:dc<52?.3:0; if(k!==3&&k!==5&&rng()>pr) return false;
+    if(!inWorld(x,z,20)||nearRiver(x,z,5)||blocked(x,z,3)) return false;
+    if(houses.some(h=>Math.hypot(h.x-x,h.z-z)<(k===3||h.k===3?6.5:3.4))) return false;
+    if(S.roads.some(r=>distToPath(r,x,z)<ROAD.W/2+1.5)) return false;
+    const hs=[[-1.6,-1.6],[1.6,-1.6],[1.6,1.6],[-1.6,1.6]].map(([a,b])=>H(x+a,z+b)); if(Math.max(...hs)-Math.min(...hs)>.9) return false;
+    houses.push({x,z,rot,k,s:Math.floor(rng()*1e5),ro:Math.floor(rng()*decoRoofs.length)}); return true; };
+  // church across the street from the hall, fountain on the square in front of it
+  for(const t of [20,-20,32,-32]){ const sg=-Math.sign(off), x=vx+dx*t+px*(off+sg*4.6), z=vz+dz*t+pz*(off+sg*4.6); if(tryHouse(x,z,Math.atan2(-sg*px,-sg*pz),3)){ church=true; break; } }
+  tryHouse(vx+dx*7,vz+dz*7,0,5);
+  for(const r of S.roads){ const P=r.path.pts;
+    for(let i=1;i<P.length-1;i++){ if(i%3) continue; const a=P[i-1],b=P[i+1], ux=b.x-a.x, uz=b.z-a.z, L=Math.hypot(ux,uz)||1, rot=Math.atan2(ux/L,uz/L);
+      for(const sg of [-1,1]){ const o=2.9+rng()*.6, x=P[i].x-uz/L*o*sg, z=P[i].z+ux/L*o*sg, dc=Math.hypot(x-vx,z-vz);
+        let k=rng()<.45?0:rng()<.55?1:rng()<.5?4:2; if(dc>40&&rng()<.35) k=2;
+        tryHouse(x,z,rot+(rng()<.5?0:Math.PI),k);
+        if(dc<30&&rng()<.55){ const o2=o+3.7; tryHouse(P[i].x-uz/L*o2*sg+ux/L*1.2,P[i].z+ux/L*o2*sg+uz/L*1.2,rot+(rng()<.5?Math.PI/2:-Math.PI/2)+(rng()-.5)*.5,rng()<.5?0:1); } } } }
+  S.deco=houses; for(const h of houses) clearTrees((a,c)=>Math.hypot(a-h.x,c-h.z)<(h.k===3?4:2.6));
+  buildDeco();
 }
 
 // ================= build: lifts =================
@@ -1156,7 +1286,7 @@ function placeCarriers(l){
 function addLift(type,A,B,name){
   const l={id:S.nextId++,type,ax:A.x,az:A.z,bx:B.x,bz:B.z,name:name||nextName(LIFT_NAMES,S.lifts),closed:false,running:false,riders:0};
   l.q=[]; l.cond=100; l.wait=0; l.util=0; S.lifts.push(l); buildLiftMesh(l);
-  clearTrees((x,z)=>distToSeg(x,z,A.x,A.z,B.x,B.z)<7);
+  clearTrees((x,z)=>distToSeg(x,z,A.x,A.z,B.x,B.z)<7); clearDeco(h=>distToSeg(h.x,h.z,A.x,A.z,B.x,B.z)<6);
   const lenM=Math.hypot(Math.hypot(B.x-A.x,B.z-A.z),H(B.x,B.z)-H(A.x,A.z))*UNIT_M; l.lenM=lenM; l.vertM=(H(B.x,B.z)-H(A.x,A.z))*UNIT_M;
   return l;
 }
@@ -1289,7 +1419,7 @@ function buildTrail(t){
 function styleTrail(t){ const m=t.mesh.material, D=dateOf(S.day); m.userData.cord.value=t.open?1:0; m.color.setHex(t.open?0x1e88e5:0x8fb3cc); m.opacity=t.open?.6:isSki(D)?.3:.2; }
 function addTrail(pts,name){
   const t={id:S.nextId++,pts,name:name||nextName(TRAIL_NAMES,S.trails),closed:false,open:false}; buildTrail(t); S.trails.push(t);
-  const dn=t.path.pts; clearTrees((x,z)=>dn.some(v=>Math.abs(v.x-x)<4&&Math.abs(v.z-z)<4)); return t;
+  const dn=t.path.pts; clearTrees((x,z)=>dn.some(v=>Math.abs(v.x-x)<4&&Math.abs(v.z-z)<4)); clearDeco(h=>distToPath(t,h.x,h.z)<t.width/2+2); return t;
 }
 const TRAIL_NAMES=['Lärchenloipe','Moorloipe','Talloipe','Waldrunde','Sonnenloipe','Bachloipe','Panoramaloipe','Hochmoor'];
 function finishTrail(){
@@ -1347,7 +1477,7 @@ function stylePiste(p){
 function addPiste(pts,name){
   const p={id:S.nextId++,pts,name:name||nextName(PISTE_NAMES,S.pistes),closed:false,art:0,open:false,depth:0,skiers:0};
   buildPiste(p); S.pistes.push(p);
-  const dn=p.path.pts; clearTrees((x,z)=>dn.some(v=>Math.abs(v.x-x)<8&&Math.abs(v.z-z)<8));
+  const dn=p.path.pts; clearTrees((x,z)=>dn.some(v=>Math.abs(v.x-x)<8&&Math.abs(v.z-z)<8)); clearDeco(h=>distToPath(p,h.x,h.z)<p.width/2+2);
   return p;
 }
 
@@ -1919,6 +2049,8 @@ function findObjectAt(x,z){
   for(const p of S.pistes){ const d=distToPath(p,x,z); if(d<p.width/2+2&&d<bd){bd=d;best={kind:'piste',o:p};} }
   if(best) return best;
   for(const t of S.trails||[]){ const d=distToPath(t,x,z); if(d<t.width/2+2&&d<bd){bd=d;best={kind:'trail',o:t};} }
+  if(best) return best;
+  for(const r of S.roads||[]){ const d=distToPath(r,x,z); if(d<ROAD.W/2+.8&&d<bd){bd=d;best={kind:'road',o:r};} }
   return best;
 }
 
@@ -1927,16 +2059,17 @@ const TOOLDEFS=[
  {cat:'Lifts',items:['lift:tbar','lift:chair','lift:chair6','lift:gondola']},
  {cat:'Slopes',items:['piste','cannon','b:depot']},
  {cat:'Nordic',items:['nordic','b:biathlon']},
- {cat:'Village',items:['b:parking','b:chalet','b:hotel','b:lux','b:restaurant','b:rental','b:school','b:shop','b:bar','b:clinic','b:pool']},
+ {cat:'Village',items:['road','b:parking','b:chalet','b:hotel','b:lux','b:restaurant','b:rental','b:school','b:shop','b:bar','b:clinic','b:pool']},
  {cat:'Mountain & summer',items:['b:hut','b:bikepark','b:adventure']},
  {cat:'Tools',items:['inspect','bulldoze']},
  {cat:'Map view',items:['view:contour','view:slope','view:crowd']},
 ];
 function toolMeta(id){
   if(id.startsWith('lift:')){ const d=LIFTS[id.slice(5)]; return {name:d.name,icon:d.icon,cost:`${fmt(d.cost*R.costMul)} + ${fmt(d.perM*R.costMul)}/m`,desc:d.desc+` Capacity ${fint(d.cap)}/h. Length ${d.minLen}–${d.maxLen} m.`,hint:'Click the bottom station, then the top station.'}; }
-  if(id.startsWith('b:')){ const d=BLD[id.slice(2)]; return {name:d.name,icon:d.icon,cost:fmt(d.cost*R.costMul),desc:d.desc+` Upkeep from ${fmt(d.upkeep)}/day.`,hint:(d.mountain?'Place anywhere on gentle ground.':'Place inside the village ring.')+' Press R to rotate.'}; }
+  if(id.startsWith('b:')){ const d=BLD[id.slice(2)]; return {name:d.name,icon:d.icon,cost:fmt(d.cost*R.costMul),desc:d.desc+` Upkeep from ${fmt(d.upkeep)}/day.`,hint:(d.mountain?'Place anywhere on gentle ground.':'Place inside the village ring. Old village houses in the way are cleared.')+' R / Shift+R rotates by 15°.'}; }
   if(id==='piste') return {name:'Piste',icon:'〰️',cost:`${fmt(PISTE.base*R.costMul)} + ${fmt(PISTE.perM*R.costMul)}/m`,desc:PISTE.desc,hint:'Difficulty is set by the steepest part: green < 18%, blue < 32%, red < 50%, black above.'};
   if(id==='nordic') return {name:'Nordic Trail',icon:'<svg class="i"><use href="#i-xc"/></svg>',cost:`${fmt(NORDIC.base*R.costMul)} + ${fmt(NORDIC.perM*R.costMul)}/m`,desc:'A groomed cross-country trail for classic and skating skiers. Needs gentle ground (max 15%) and 20 cm of snow. Nordic skiers pay €16 a day and need no lifts.',hint:'Click to lay out the trail. Click back on the start to close the loop, or press Enter.'};
+  if(id==='road') return {name:'Road',icon:'🛣️',cost:`${fmt(ROAD.base*R.costMul)} + ${fmt(ROAD.perM*R.costMul)}/m`,desc:'A village street or access road. Purely for looks — it smooths into curves through the points you click.',hint:'Click points to lay it out (start on an existing road to join it). Press Enter or click the last point again to finish.'};
   if(id==='cannon') return {name:CANNON.name,icon:CANNON.icon,cost:fmt(CANNON.cost*R.costMul),desc:CANNON.desc+` Energy ${fmt(CANNON.energy)} per day of snowmaking.`,hint:'Click next to a piste.'};
   if(id==='view:contour') return {name:'Contours',icon:'🗺️',cost:'C',desc:'',hint:''};
   if(id==='view:slope') return {name:'Slope map',icon:'📐',cost:'G',desc:'',hint:''};
@@ -1948,7 +2081,7 @@ function buildToolbar(){
   const el=$('#tools'); el.innerHTML='';
   for(const g of TOOLDEFS){ const h=document.createElement('h4'); h.textContent=g.cat; el.appendChild(h); const grid=document.createElement('div'); grid.className='tgrid';
     for(const id of g.items){ const m=toolMeta(id); const b=document.createElement('button'); b.className='tbtn'; b.dataset.tool=id;
-      b.innerHTML=`<span class="ic">${m.icon}</span>${m.name}<small>${id.startsWith('lift:')||id==='piste'||id==='nordic'?fmt((id==='piste'?PISTE.base:id==='nordic'?NORDIC.base:LIFTS[id.slice(5)].cost)*R.costMul)+'+':m.cost}</small>`;
+      b.innerHTML=`<span class="ic">${m.icon}</span>${m.name}<small>${id.startsWith('lift:')||id==='piste'||id==='nordic'||id==='road'?fmt((id==='piste'?PISTE.base:id==='nordic'?NORDIC.base:id==='road'?ROAD.base:LIFTS[id.slice(5)].cost)*R.costMul)+'+':m.cost}</small>`;
       b.onclick=()=>{ if(id==='view:contour'){ viewContour=!viewContour; applyOverlays(); } else if(id==='view:slope'){ viewSlope=!viewSlope; applyOverlays(); } else if(id==='view:crowd'){ viewCrowd=!viewCrowd; applyOverlays(); } else setTool(tool===id?null:id); }; grid.appendChild(b); }
     el.appendChild(grid); }
 }
@@ -1966,19 +2099,23 @@ function renderToolInfo(){
   const el=$('#toolinfo'); if(!tool){ el.classList.add('hidden'); return; }
   const m=toolMeta(tool); el.classList.remove('hidden');
   let extra='';
+  if(tool==='road'&&draft&&draft.pts.length>=2){ const info=roadInfo(draft.pts); extra=`<p>Draft: ${fint(info.lenM)} m · steepest ${Math.round(info.maxG*100)}% · ${fmt(roadCost(info))}</p>`; }
+  if(tool&&tool.startsWith('b:')) extra+=`<div class="row"><button id="bRotL" title="Shift+R">⟲ 15°</button><button id="bRotR" title="R">⟳ 15°</button><span style="align-self:center;color:var(--muted);font-size:12px">${Math.round(((toolRot*180/Math.PI)%360+360)%360)}°</span></div>`;
   if(tool==='nordic'&&draft&&draft.pts.length>=2){ const info=trailInfo(draft.pts); extra=`<p>Draft: ${(info.lenM/1000).toFixed(2)} km · steepest ${Math.round(info.maxG*100)}% · ${fmt(trailCost(info).cost)}</p>`; }
   if(tool==='piste'&&draft&&draft.pts.length>=2){ const info=analyzePiste(draft.pts), c=pisteCost(info);
     extra=`<p>Draft: <b style="color:#fff">${DIFF[info.diff].n}</b> · ${fint(info.lenM)} m · drop ${fint(info.drop)} m · avg ${Math.round(info.avgG*100)}% · max ${Math.round(info.maxG*100)}% · ${fmt(c.cost)}</p>`; }
   if(tool==='piste') extra+=`<div class="sec" style="margin-top:10px">Route mode</div><div class="seg" id="routeSeg">${['free','green','blue','red','black'].map(k=>`<button data-rd="${k}" class="${routeDiff===k?'on':''}">${k==='free'?'Freehand':`<i class="dot" style="background:#${DIFF[k].c.toString(16).padStart(6,'0')}"></i>${DIFF[k].n}`}</button>`).join('')}</div><p style="font-size:12px">${routeDiff==='free'?'Click points to draw the piste yourself.':`Click a destination: the piste finds its own way down, adding switchbacks so it stays ${DIFF[routeDiff].n.toLowerCase()}.`}</p>`;
   if(draft) extra+=`<canvas id="profile" width="800" height="160"></canvas>`;
-  if((tool==='piste'||tool==='nordic')&&draft&&draft.pts.length>=2) extra+=`<div class="row"><button class="primary" id="bFinish">${tool==='nordic'?'Finish trail':'Finish piste'} (Enter)</button><button id="bUndoPt">Undo point</button><button id="bCancel">Cancel</button></div>`;
+  if((tool==='piste'||tool==='nordic'||tool==='road')&&draft&&draft.pts.length>=2) extra+=`<div class="row"><button class="primary" id="bFinish">${tool==='nordic'?'Finish trail':tool==='road'?'Finish road':'Finish piste'} (Enter)</button><button id="bUndoPt">Undo point</button><button id="bCancel">Cancel</button></div>`;
   else if(draft) extra+=`<div class="row"><button id="bCancel">Cancel (Esc)</button></div>`;
   el.innerHTML=`<h3>${m.icon} ${m.name} ${m.cost?`<span style="color:var(--warn);font-weight:500"> · ${m.cost}</span>`:''}</h3><p>${m.desc}</p>${m.hint?`<p style="color:#cfe3f5">${m.hint}</p>`:''}${extra}`;
-  const f=$('#bFinish'); if(f) f.onclick=()=>tool==='nordic'?finishTrail():finishPiste(); const u=$('#bUndoPt'); if(u) u.onclick=()=>{ draft.pts.pop(); if(!draft.pts.length) draft=null; routeCache=null; renderToolInfo(); updatePreview(); };
+  const f=$('#bFinish'); if(f) f.onclick=()=>tool==='nordic'?finishTrail():tool==='road'?finishRoad():finishPiste();
+  const rl=$('#bRotL'), rr2=$('#bRotR'); if(rl) rl.onclick=()=>rotateTool(-1); if(rr2) rr2.onclick=()=>rotateTool(1); const u=$('#bUndoPt'); if(u) u.onclick=()=>{ draft.pts.pop(); if(!draft.pts.length) draft=null; routeCache=null; renderToolInfo(); updatePreview(); };
   document.querySelectorAll('#routeSeg [data-rd]').forEach(b=>b.onclick=()=>{ routeDiff=b.dataset.rd; routeCache=null; renderToolInfo(); });
   const c=$('#bCancel'); if(c) c.onclick=()=>{ draft=null; previewLine.visible=false; previewRibbon.visible=false; renderToolInfo(); };
   if(draft) updatePreview();
 }
+function rotateTool(sg){ toolRot=((toolRot+sg*Math.PI/12)%(Math.PI*2)+Math.PI*2)%(Math.PI*2); renderToolInfo(); updatePreview(); }
 function drawRing(line,cx,cz,r){ const pts=[]; for(let i=0;i<160;i++){ const a=i/160*6.2832, x=cx+Math.cos(a)*r, z=cz+Math.sin(a)*r; pts.push(new THREE.Vector3(x,H(x,z)+1.5,z)); } line.geometry.dispose(); line.geometry=new THREE.BufferGeometry().setFromPoints(pts); }
 function setPreview(points,color){ previewLine.geometry.dispose(); previewLine.geometry=new THREE.BufferGeometry().setFromPoints(points); previewLine.material.color.setHex(color); previewLine.visible=true; }
 function setRibbon(info){
@@ -2073,6 +2210,13 @@ function updatePreview(){
     setRibbon(info); setPreview(info.dn.map(([a,b])=>new THREE.Vector3(a,H(a,b)+1.4,b)),seg.maxG>.16?0xff5a5a:0x7fc4ff);
     drawProfile({d:info.cum.map(v=>v*UNIT_M),hm:info.hs.map(altOfH),cols:info.gr.map(gradeKey)});
     showTip(`Nordic trail · ${(info.lenM/1000).toFixed(2)} km · climb ${fint(info.drop)} m · steepest ${Math.round(info.maxG*100)}%\n${fmt(trailCost(info).cost)}${close?' · click to close the loop':''}${seg.maxG>.16?'\n✖ Too steep for a nordic trail (max 15%)':''}`,cx,cy); return; }
+  if(tool==='road'){
+    if(!draft){ showTip(`Click to start a road${snapToRoad(x,z)[0]!==x?' (joins the existing road)':''}
+${fint(altAt(x,z))} m · ${slTxt}`,cx,cy); previewLine.visible=false; previewRibbon.visible=false; return; }
+    const pts=[...draft.pts,snapToRoad(x,z)], info=roadInfo(pts), seg=roadInfo(draft.pts.slice(-1).concat([[x,z]]));
+    setRibbon(info); setPreview(info.dn.map(([a,b])=>new THREE.Vector3(a,H(a,b)+1.2,b)),seg.maxG>ROAD.maxG?0xff5a5a:0xffe9a8);
+    showTip(`Road · ${fint(info.lenM)} m · steepest ${Math.round(info.maxG*100)}% · ${fmt(roadCost(info))}${seg.maxG>ROAD.maxG?`
+✖ Too steep for a road (max ${Math.round(ROAD.maxG*100)}%)`:''}`,cx,cy); return; }
   if(tool==='cannon'){ const p=nearestPiste(x,z,25); showTip(p?`Snow cannon for "${p.name}" · ${fmt(CANNON.cost*R.costMul)}`:'Place next to a piste',cx,cy); }
 }
 function foundOK(x,z){
@@ -2115,6 +2259,13 @@ function onClick(cx,cy){
     const close=draft.pts.length>=3&&Math.hypot(x-draft.pts[0][0],z-draft.pts[0][1])<14, nx=close?draft.pts[0]:[x,z];
     if(trailInfo([last,nx]).maxG>.16){ toast('✖ Too steep for a nordic trail (max 15%)'); return; }
     draft.pts.push(nx); if(close){ finishTrail(); return; } renderToolInfo(); updatePreview(); return; }
+  if(tool==='road'){
+    if(!inWorld(x,z)){ toast('✖ Outside your land concession'); return; }
+    const pt=snapToRoad(x,z);
+    if(!draft){ draft={pts:[pt]}; renderToolInfo(); return; }
+    const last=draft.pts[draft.pts.length-1]; if(Math.hypot(pt[0]-last[0],pt[1]-last[1])<2.5){ if(draft.pts.length>=2) finishRoad(); return; }
+    if(roadInfo([last,pt]).maxG>ROAD.maxG){ toast(`✖ Too steep for a road (max ${Math.round(ROAD.maxG*100)}%) — add a bend`); return; }
+    draft.pts.push(pt); if(pt[0]!==x&&draft.pts.length>=2){ finishRoad(); return; } renderToolInfo(); updatePreview(); return; }
   if(tool==='cannon'){ const pst=nearestPiste(x,z,25); if(!pst){ toast('✖ Place next to a piste'); return; } const cost=Math.round(CANNON.cost*R.costMul); if(S.money<cost){ toast('✖ Not enough money'); return; }
     S.money-=cost; const c={id:S.nextId++,x,z,piste:pst.id,rot:Math.random()*6}; S.cannons.push(c); makeCannonMesh(c); pushUndo('cannon',c,cost); addMsg(`❄️ Snow cannon installed on "${pst.name}".`); afterBuild(); return; }
 }
@@ -2139,6 +2290,7 @@ function removeObj(o){
   if(o.kind==='piste'){ const p=o.o; world.remove(p.mesh); S.pistes.splice(S.pistes.indexOf(p),1); S.cannons.filter(c=>c.piste===p.id).forEach(c=>c.piste=null); }
   if(o.kind==='cannon'){ const c=o.o; world.remove(c.mesh); S.cannons.splice(S.cannons.indexOf(c),1); }
   if(o.kind==='trail'){ const t=o.o; world.remove(t.mesh); S.trails.splice(S.trails.indexOf(t),1); }
+  if(o.kind==='road'){ const r=o.o; world.remove(r.mesh); r.mesh.geometry.dispose(); S.roads.splice(S.roads.indexOf(r),1); }
   for(let i=undoStack.length-1;i>=0;i--) if(undoStack[i].o===o.o) undoStack.splice(i,1);
 }
 const liftValue=l=>(LIFTS[l.type].cost+LIFTS[l.type].perM*l.lenM)*R.costMul;
@@ -2149,6 +2301,7 @@ function demolish(o){
   if(o.kind==='piste'){ const p=o.o; refund=(PISTE.base+PISTE.perM*p.lengthM)*R.costMul*.2; name=p.name; }
   if(o.kind==='cannon'){ refund=CANNON.cost*R.costMul*.4; name='Snow cannon'; }
   if(o.kind==='trail'){ refund=(NORDIC.base+NORDIC.perM*o.o.lengthM)*R.costMul*.25; name=o.o.name; }
+  if(o.kind==='road'){ refund=o.o.auto?0:(ROAD.base+ROAD.perM*o.o.lengthM)*R.costMul*.25; name=o.o.name; }
   removeObj(o); S.money+=refund; addMsg(`💥 Demolished ${name} (+${fmt(refund)}).`); hideInspector(); afterBuild();
 }
 const undoStack=[];
@@ -2159,7 +2312,7 @@ function undo(){
   if(S.day-u.day>30){ undoStack.length=0; updateUndoBtn(); toast('Too late to undo (over 30 days) — use Demolish instead'); return; }
   const name=u.kind==='building'?BLD[u.o.type].name:u.kind==='cannon'?'Snow cannon':u.o.name;
   removeObj({kind:u.kind,o:u.o});
-  if(u.kind==='building'&&u.o.patch){ const pos=tGeo.attributes.position, pt=u.o.patch; for(let k=pt.i.length-1;k>=0;k--){ Hgt[pt.i[k]]=pt.v[k]; pos.setY(pt.i[k],pt.v[k]); } pos.needsUpdate=true; terrainChanged(); }
+  if(u.kind==='building'&&u.o.patch){ const pos=tGeo.attributes.position, pt=u.o.patch; for(let k=pt.i.length-1;k>=0;k--){ Hgt[pt.i[k]]=pt.v[k]; pos.setY(pt.i[k],pt.v[k]); } pos.needsUpdate=true; terrainChanged(); rebuildRoads(); buildDeco(); }
   S.money+=u.cost; addMsg(`↶ Undid ${name} (+${fmt(u.cost)} refunded).`); hideInspector(); afterBuild();
 }
 
@@ -2217,6 +2370,10 @@ function showInspector(o){
     <div class="kv"><span>Length · steepest</span><span>${(t.lengthM/1000).toFixed(2)} km · ${Math.round(t.maxG*100)}%</span></div>
     <div class="kv"><span>Lowest point · snow</span><span>${fint(t.minAlt)} m · ${Math.round(snowAt(t.minAlt))} cm</span></div>
     <div class="kv"><span>Nordic skiers today</span><span>${fint(S.today?.nordic||0)} across all trails</span></div>`;
+  } else if(o.kind==='road'){ const r=o.o;
+    h=`<h3>🛣️ ${r.name} <span style="color:var(--muted);font-weight:400">· Road</span></h3>
+    <div class="kv"><span>Length · steepest</span><span>${fint(r.lengthM)} m · ${Math.round(r.maxG*100)}%</span></div>
+    <p style="color:var(--muted);font-size:12px">${r.auto?'Part of the old village. ':''}Roads are for looks: they don't change guest numbers.</p>`;
   } else { const c=o.o, p=S.pistes.find(p=>p.id===c.piste);
     h=`<h3>❄️ Snow cannon</h3><div class="kv"><span>Serves</span><span>${p?p.name:'<span class="neg">no piste</span>'}</span></div><div class="kv"><span>Status</span><span>${p&&p.making?'Making snow':'Idle'}</span></div><div class="kv"><span>Snowmaking</span><span>${S.snowmaking?'Enabled':'Disabled (Finance tab)'}</span></div>`; }
   if(o.kind==='lift'){ const l=o.o; h+=`<div class="row">`;
@@ -2238,7 +2395,7 @@ function showInspector(o){
   $('#iClose').onclick=hideInspector;
   // selection ring
   let cx,cz,r; if(o.kind==='lift'){ cx=(o.o.ax+o.o.bx)/2; cz=(o.o.az+o.o.bz)/2; r=Math.hypot(o.o.bx-o.o.ax,o.o.bz-o.o.az)/2+10; }
-  else if(o.kind==='piste'||o.kind==='trail'){ const m=o.o.path.pts[Math.floor(o.o.path.pts.length/2)]; cx=m.x; cz=m.z; r=20; }
+  else if(o.kind==='piste'||o.kind==='trail'||o.kind==='road'){ const m=o.o.path.pts[Math.floor(o.o.path.pts.length/2)]; cx=m.x; cz=m.z; r=o.kind==='road'?8:20; }
   else { cx=o.o.x; cz=o.o.z; r=(o.o.r||5)+4; }
   drawRing(selRing,cx,cz,r); selRing.visible=true;
 }
@@ -2422,6 +2579,7 @@ function helpModal(){
   <p><b>Business:</b> book events and marketing in 🎪 Events. Rival resorts grow every year, wages rise 3% a year and profit is taxed at 22% — keep improving to stay on top. Lifts age: overhaul them before they break down.</p>
   <p><b>Piste tools:</b> pick a <b>route mode</b> (green, blue, red, black) and just click where the piste should end — it finds its own way down with switchbacks. Inspect a piste to <b>regrade</b> it with earthworks (makes it easier) or <b>redraw</b> its line.</p>
   <p><b>Nordic:</b> lay out cross-country trails on gentle ground (Build → Nordic). They need no lifts and bring their own visitors. Add a Biathlon Range beside a trail to host the Biathlon World Cup.</p>
+  <p><b>Village:</b> your valley starts with an old village of houses, a church and streets. They are just for looks (no beds or upkeep) and are cleared when you build over them. Add your own streets with 🛣️ Road, and turn buildings in 15° steps with R / Shift+R.</p>
   <p><b>Night grooming:</b> with day/night on, snowcats from your grooming depots work the pistes after dark.</p>
   <p class="credit" style="opacity:.65;font-size:12px">Snowcat model adapted from “Yellow Modern Snowcat / Snow Groomer with Movements” by <a href="https://www.thingiverse.com/thing:6317605" target="_blank" rel="noopener">blackjack123</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a> (simplified and recoloured).</p>
   <p class="credit" style="opacity:.65;font-size:12px">Lift station model adapted from a model by Olivér Kelényi, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> (housing only, simplified and recoloured).</p>
@@ -2430,7 +2588,7 @@ function helpModal(){
   <p><b>Guests:</b> with Inspect, click any skier or hiker to meet them and follow them with the camera. Their reviews appear in the 📊 Resort tab.</p>
   <p><b>Scenarios &amp; backups:</b> try short challenges from the main menu (they have their own autosave). Use 💾 → Export to keep a backup file of your career.</p>
   <p><b>Weather:</b> storms close gondolas and high lifts; heavy snowfall raises avalanche danger and closes steep upper pistes unless you pay for avalanche control.</p>
-  <p><b>Keys:</b> Space pause · 1/2/3 speed · R rotate building · Enter finish piste · Esc cancel · C contours · G slope map · H crowds · Ctrl/⌘+Z undo.</p>
+  <p><b>Keys:</b> Space pause · 1/2/3 speed · R / Shift+R rotate building 15° · Enter finish piste · Esc cancel · C contours · G slope map · H crowds · Ctrl/⌘+Z undo.</p>
   <div style="text-align:right"><button class="primary" id="mOk">Got it</button></div>`); $('#mOk').onclick=closeModal;
 }
 
@@ -2448,6 +2606,7 @@ function saveData(){
     buildings:S.buildings.map(b=>({id:b.id,type:b.type,x:b.x,z:b.z,rot:b.rot,y:b.y})),
     cannons:S.cannons.map(c=>({id:c.id,x:c.x,z:c.z,piste:c.piste,rot:c.rot})),
     trails:(S.trails||[]).map(t=>({id:t.id,pts:t.pts,name:t.name,closed:t.closed})),
+    roads:(S.roads||[]).map(r=>({id:r.id,pts:r.pts,name:r.name,auto:r.auto})), deco:(S.deco||[]).map(h=>({x:h.x,z:h.z,rot:h.rot,k:h.k,s:h.s,ro:h.ro})),
     goalsDone:S.goalsDone,nextId:S.nextId,negDays:S.negDays,record:S.record,season:S.season,year:S.year,lastYear:S.lastYear,bestYearProfit:S.bestYearProfit,hist:S.hist,msgs:S.msgs.slice(0,40),today:S.today,
     costIdx:S.costIdx,passPrice:S.passPrice,passHolders:S.passHolders,booked:S.booked,active:S.active,campaigns:S.campaigns,avy:S.avy,fresh3:S.fresh3,avyControl:S.avyControl,winterType:S.winterType,rivals:S.rivals,tut:S.tut,
     savedAt:Date.now()};
@@ -2491,7 +2650,7 @@ async function loadGame(key=SAVEKEY){
   let data=typeof key==='object'?key:null; if(!data){ try{ data=JSON.parse(localStorage.getItem(key)); }catch(e){} } if(!data) return false;
   AUTOKEY=data.scenario?SCENKEY:SAVEKEY;
   clearWorld(); await withBusy('Loading terrain…',loadTerrain(REGIONS.find(r=>r.id===data.regionId)||REGIONS[1]));
-  S={...data,lifts:[],pistes:[],buildings:[],cannons:[],trails:[]}; S.villageAlt=altAt(S.village.x,S.village.z);
+  S={...data,lifts:[],pistes:[],buildings:[],cannons:[],trails:[],roads:[],deco:data.deco||null}; S.villageAlt=altAt(S.village.x,S.village.z);
   for(const b of data.buildings){ const d=BLD[b.type]; const o={...b,r:Math.hypot(d.size[0],d.size[2])/2}; { const hs=footprint(o.type,o.x,o.z,o.rot).map(([a,c])=>H(a,c)); o.y=hs.reduce((a,c)=>a+c,0)/hs.length; } S.buildings.push(o); flattenFor(o); makeBuildingMesh(o); clearTrees((a,c)=>Math.hypot(a-o.x,c-o.z)<o.r+2); }
   terrainChanged();
   for(const p of data.pistes) if(p.regrade) applyRegrade(regradePlan(p.pts,p.regrade));
@@ -2500,17 +2659,18 @@ async function loadGame(key=SAVEKEY){
   for(const c of data.cannons){ const o={...c}; S.cannons.push(o); makeCannonMesh(o); }
   for(const t of data.trails||[]){ const o=addTrail(t.pts,t.name); o.id=t.id; o.closed=t.closed; }
   clearTrees((x,z)=>Math.hypot(x-S.village.x,z-S.village.z)<12);
+  { const keep=S.deco; S.deco=[]; for(const r of data.roads||[]){ const o=addRoad(r.pts,r.name,r.auto); o.id=r.id; } if(keep){ S.deco=keep; for(const h of keep) clearTrees((a,c)=>Math.hypot(a-h.x,c-h.z)<2.6); buildDeco(); } else genVillage(); }
   ensureState(); undoStack.length=0; rebuildGraph();
   return true;
 }
 function ensureState(){
   S.costIdx??=1; S.passPrice??=450; S.passHolders??=0; S.booked??={}; S.active??={}; S.campaigns??={}; S.avy??=1; S.fresh3??=0; S.avyControl??=false; S.winterType??='normal';
-  S.rivals??=makeRivals(); S.record??={ski:0,summer:0}; S.record.passes??=0; S.record.events??=0;
+  S.roads??=[]; S.rivals??=makeRivals(); S.record??={ski:0,summer:0}; S.record.passes??=0; S.record.events??=0;
   for(const l of S.lifts){ l.cond??=100; l.q=l.q||[]; }
   S.trails??=[]; S.wageLvl??=1; S.morale??=66; S.autoStaff??=true; S.reviews??=[];
   if(!S.staff){ const D=dateOf(S.day); S.staff=staffNeed(isSki(D)?'ski':isSummer(D)?'summer':'off'); }
 }
-function clearWorld(){ document.querySelectorAll('#badges .badge').forEach(e=>e.remove());  while(world.children.length) world.remove(world.children[0]); agents=[]; agentMode='none'; agentMesh.count=0; hideInspector(); }
+function clearWorld(){ decoMesh=null; document.querySelectorAll('#badges .badge').forEach(e=>e.remove());  while(world.children.length) world.remove(world.children[0]); agents=[]; agentMode='none'; agentMesh.count=0; hideInspector(); }
 
 // ================= flow =================
 function showTitle(){
@@ -2539,12 +2699,12 @@ function beginFounding(){
 function startCareer(x,z){
   founding=false; $('#banner').classList.add('hidden'); ringLine.visible=false; hideTip(); applyOverlays();
   S={regionId:R.id,village:{x,z},money:R.money,day:0,rep:50,ticket:42,summerTicket:22,snowmaking:true,loan:0,snow:initSnow(),anom:0,wx:{prec:0,T:12,type:'sun',fresh:0},
-     lifts:[],pistes:[],buildings:[],cannons:[],trails:[],goalsDone:[],nextId:1,negDays:0,record:{ski:0,summer:0},season:emptyStats('Autumn'),year:emptyStats('Year 1'),lastYear:null,bestYearProfit:0,hist:[],msgs:[],today:null,tut:0};
+     lifts:[],pistes:[],buildings:[],cannons:[],trails:[],roads:[],deco:[],goalsDone:[],nextId:1,negDays:0,record:{ski:0,summer:0},season:emptyStats('Autumn'),year:emptyStats('Year 1'),lastYear:null,bestYearProfit:0,hist:[],msgs:[],today:null,tut:0};
   const sc=pendingScenario; pendingScenario=null; AUTOKEY=sc?SCENKEY:SAVEKEY;
   if(sc){ S.scenario={id:sc.id,deadline:sc.years*365}; if(sc.money) S.money=sc.money; if(sc.loan) S.loan=sc.loan; if(sc.dry) S.winterType='dry'; S.tut=null; }
   ensureState(); undoStack.length=0;
   S.villageAlt=altAt(x,z); S.wx.T=tempAt(S.villageAlt);
-  addBuilding('hall',x,z,0,H(x,z)); clearTrees((a,c)=>Math.hypot(a-x,c-z)<12);
+  addBuilding('hall',x,z,0,H(x,z)); clearTrees((a,c)=>Math.hypot(a-x,c-z)<12); genVillage();
   addMsg(`🏛️ You founded your village at ${fint(S.villageAlt)} m in ${R.name}. Welcome, director!`,'good');
   addMsg('🍂 It is autumn. You have until December to build a lift, pistes and somewhere for guests to park or sleep.');
   enterGame(); if(sc){ addMsg(`🎯 Scenario: ${sc.name}. Goal: ${sc.goal} within ${sc.years} years.`,'good'); openModal(`<h2>${sc.icon} ${sc.name}</h2><p>${sc.desc}</p><p><b>Goal:</b> ${sc.goal} by the end of year ${sc.years}.</p><p style="color:var(--muted)">Track your progress in the Goals tab.</p><div style="text-align:right"><button class="primary" id="mClose">Let's go</button></div>`); $('#mClose').onclick=closeModal; } else helpModal(); saveGame(true);
@@ -2579,7 +2739,8 @@ addEventListener('keydown',e=>{
   if(e.key==='Escape'){ if(draft){ draft=null; previewLine.visible=false; previewRibbon.visible=false; renderToolInfo(); } else if(tool) setTool(null); else hideInspector(); }
   if(e.key==='Enter'&&tool==='piste') finishPiste();
   if(e.key==='Enter'&&tool==='nordic') finishTrail();
-  if(e.key.toLowerCase()==='r'&&tool&&tool.startsWith('b:')){ toolRot=(toolRot+Math.PI/2)%(Math.PI*2); updatePreview(); }
+  if(e.key==='Enter'&&tool==='road') finishRoad();
+  if(e.key.toLowerCase()==='r'&&tool&&tool.startsWith('b:')) rotateTool(e.shiftKey?-1:1);
 });
 addEventListener('keyup',e=>{ keys[e.key.toLowerCase()]=false; });
 $('#speedBtns').onclick=e=>{ const b=e.target.closest('button'); if(b){ speed=+b.dataset.speed; updateHUD(); } };
