@@ -1816,12 +1816,36 @@ function makeCatGeo(){ // metres; +z is forward
   B('grey',4.5,.65,1.3,0,.55,-3.25); B('dark',4.7,.08,.9,0,.12,-4.25); B('steel',.25,.25,1.0,0,.95,-2.6);
   const out={}; for(const k in G) out[k]=mergeGeometries(G[k].map(g=>{ g=g.index?g.toNonIndexed():g; if(g.attributes.uv) g.deleteAttribute('uv'); return g; })); return out; }
 const cats=[];
+// detailed snowcat model (snowcat.bin: Int16 mm positions, Uint16 indices, Uint8 part class); falls back to the box model
+let catModel=null; const CAT_COLS=[0xc61f2a,0x24272b,0xb9bec4,0x5d636a];
+catMats.model=new THREE.MeshLambertMaterial({vertexColors:true});
+fetch('snowcat.bin').then(r=>r.ok?r.arrayBuffer():null).then(buf=>{ if(!buf) return;
+  const [nv,nf]=new Uint32Array(buf,0,2), P=new Int16Array(buf,8,nv*3), I=new Uint16Array(buf,8+nv*6,nf*3), C=new Uint8Array(buf,8+nv*6+nf*6,nv);
+  const pos=new Float32Array(nv*3), col=new Float32Array(nv*3), c=new THREE.Color();
+  for(let i=0;i<nv*3;i++) pos[i]=P[i]/1000;
+  for(let i=0;i<nv;i++){ c.setHex(CAT_COLS[C[i]]).convertSRGBToLinear(); col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b; }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('color',new THREE.BufferAttribute(col,3)); g.setIndex(new THREE.BufferAttribute(I,1)); g.computeVertexNormals(); g.computeBoundingSphere();
+  catModel=g; for(const cat of cats) fillCat(cat.userData.inner);
+}).catch(()=>{});
+function fillCat(inner){
+  for(const m of [...inner.children]) if(m.userData.body) inner.remove(m);
+  const add=(geo,mat,shadow)=>{ const m=new THREE.Mesh(geo,mat); m.castShadow=shadow; m.userData.body=true; inner.add(m); };
+  if(catModel){ add(catModel,catMats.model,true);
+    for(const k of ['lamp','beacon']) add(catGeoLights()[k],catMats[k],false); }
+  else { catGeo=catGeo||makeCatGeo(); for(const k in catGeo) add(catGeo[k],catMats[k],k!=='lamp'); }
+}
+let _catLights=null;
+function catGeoLights(){ if(_catLights) return _catLights; const G={lamp:[],beacon:[]}, B=(k,w,h,l,x,y,z)=>G[k].push(new THREE.BoxGeometry(w,h,l).translate(x,y,z));
+  for(const x of [-.75,-.3,.3,.75]) B('lamp',.26,.16,.08,x,CAT_LAMP.roofY,CAT_LAMP.roofZ);
+  for(const x of [-.85,.85]) B('lamp',.3,.18,.08,x,CAT_LAMP.lowY,CAT_LAMP.lowZ);
+  B('beacon',.26,.2,.26,-.5,CAT_LAMP.roofY+.02,CAT_LAMP.roofZ-1.1); B('beacon',.26,.2,.26,.5,CAT_LAMP.roofY+.02,CAT_LAMP.roofZ-1.1);
+  const out={}; for(const k in G) out[k]=mergeGeometries(G[k].map(g=>{ g=g.toNonIndexed(); g.deleteAttribute('uv'); return g; })); return _catLights=out; }
+const CAT_LAMP={roofY:3.22,roofZ:2.18,lowY:1.1,lowZ:2.78};
 function makeCat(){
-  catGeo=catGeo||makeCatGeo(); const g=new THREE.Group(), inner=new THREE.Group(); inner.scale.setScalar(BS*1.15); g.add(inner);
-  for(const k in catGeo){ const m=new THREE.Mesh(catGeo[k],catMats[k]); m.castShadow=k!=='lamp'; inner.add(m); }
-  const beam=new THREE.Mesh(new THREE.ConeGeometry(5.5,22,20,1,true).rotateX(-Math.PI/2).translate(0,0,11),catMats.beam); beam.position.set(0,2.2,2.6); beam.rotation.x=.13; inner.add(beam);
+  const g=new THREE.Group(), inner=new THREE.Group(); inner.scale.setScalar(BS*1.15); g.add(inner); fillCat(inner);
+  const beam=new THREE.Mesh(new THREE.ConeGeometry(5.5,22,20,1,true).rotateX(-Math.PI/2).translate(0,0,11),catMats.beam); beam.position.set(0,2.4,2.6); beam.rotation.x=.13; inner.add(beam);
   const pool=new THREE.Mesh(new THREE.CircleGeometry(6,24).rotateX(-Math.PI/2),catMats.pool); pool.position.set(0,.15,12); inner.add(pool);
-  g.userData={beam,pool}; g.visible=false; scene.add(g); return g;
+  g.userData={beam,pool,inner}; g.visible=false; scene.add(g); return g;
 }
 function updateGroomers(dt){
   let want=0;
@@ -2582,7 +2606,7 @@ function loop(now){
 controls.autoRotate=true; controls.autoRotateSpeed=.3; camera.position.set(0,1100,1500);
 requestAnimationFrame(loop);
 loadTerrain(chosenRegion).then(()=>{ updateVisuals(); $('#loading').remove(); showTitle(); });
-window.__game={trailInfo,addTrail,finishTrail,get cats(){return cats;},updateGroomers,staffNeed,staffTick,personaOf,reviewFor,pickAgent,SCENARIOS,scenariosModal,get agents(){return agents;},autoRoute,regradePlan,regradePiste,exportSave,saveData,get undoStack(){return undoStack;},undo,doUpgrade,upgradeInfo,EVENTS,CAMPAIGNS,saveGame,loadGame,get tod(){return tod;},set tod(v){tod=v;},scene,get trees(){return trees;},treeCones,treeSnow,Hany,loadTerrain,REGIONS,TU,get S(){return S;},simulateDay,setTool,onClick,pickTerrain,H,startCareer,R:()=>R,camera,controls,analyzePiste,liftInfo,addLift,addPiste,afterBuild,addBuilding,checkBuilding,flyTo,set speed(v){speed=v;}};
+window.__game={makeCat,get catModel(){return catModel;},trailInfo,addTrail,finishTrail,get cats(){return cats;},updateGroomers,staffNeed,staffTick,personaOf,reviewFor,pickAgent,SCENARIOS,scenariosModal,get agents(){return agents;},autoRoute,regradePlan,regradePiste,exportSave,saveData,get undoStack(){return undoStack;},undo,doUpgrade,upgradeInfo,EVENTS,CAMPAIGNS,saveGame,loadGame,get tod(){return tod;},set tod(v){tod=v;},scene,get trees(){return trees;},treeCones,treeSnow,Hany,loadTerrain,REGIONS,TU,get S(){return S;},simulateDay,setTool,onClick,pickTerrain,H,startCareer,R:()=>R,camera,controls,analyzePiste,liftInfo,addLift,addPiste,afterBuild,addBuilding,checkBuilding,flyTo,set speed(v){speed=v;}};
 </script>
 <script>
 setTimeout(()=>{ const l=document.getElementById('loading'); if(l) l.textContent='Could not load the 3D engine. Check your internet connection and reload.'; },15000);
