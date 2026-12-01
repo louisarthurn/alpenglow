@@ -83,6 +83,9 @@ input[type=checkbox]{accent-color:var(--accent)}
 .pos{color:var(--good)}.neg{color:var(--bad)}
 #inspector{left:50%;transform:translateX(-50%);bottom:14px;width:350px;padding:14px}
 #inspector .row{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+.seg{display:flex;gap:2px;padding:2px;border-radius:10px;background:rgba(0,0,0,.25);border:1px solid var(--line);margin:4px 0 6px}
+.seg button{flex:1;padding:5px 4px;font-size:11.5px;border:none;background:none;border-radius:8px;color:var(--muted)}
+.seg button.on{background:rgba(240,168,104,.18);color:var(--accent2)}
 #legend{left:240px;top:66px;padding:7px 12px;font-size:11.5px;max-width:calc(100vw - 600px);color:#d0d7e0}
 #legend b{font-weight:600;font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-right:2px}
 #legend #lgSlope{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
@@ -1059,6 +1062,88 @@ function analyzePiste(pts2){
   return {dn,hs,cum,gr,lenM:len3*UNIT_M,maxG,avgG:run>0?drop/run:0,diff,uphill,minAlt:altOfH(Math.min(...hs)),maxAlt:altOfH(Math.max(...hs)),drop};
 }
 function pisteCost(info){ let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9; for(const [a,b] of info.dn){ x0=Math.min(x0,a); x1=Math.max(x1,a); z0=Math.min(z0,b); z1=Math.max(z1,b); } const tr=countTrees((x,z)=>x>x0-8&&x<x1+8&&z>z0-8&&z<z1+8&&info.dn.some(([a,b])=>Math.abs(a-x)<8&&Math.abs(b-z)<8)); return {cost:Math.round((PISTE.base+PISTE.perM*info.lenM)*R.costMul)+tr*80,trees:tr}; }
+
+// ---- piste routing: A* over the terrain that respects a target difficulty, adding switchbacks where needed ----
+const ROUTE_G={green:.15,blue:.27,red:.43,black:.92};
+let routeDiff='free', routeCache=null;
+const DORD=['green','blue','red','black'];
+function autoRoute(a,b,gmax){
+  const want=Object.keys(ROUTE_G).find(k=>ROUTE_G[k]===gmax); let best=null;
+  for(const f of [1,.85,.72,.6]){ const r=routeOnce(a,b,gmax*f); if(!r) return best; best=r;
+    if(!want||DORD.indexOf(analyzePiste([a,...r]).diff)<=DORD.indexOf(want)) return r; }
+  return best;
+}
+function routeOnce(a,b,gmax){
+  const cs=5, pad=Math.min(220,60+Math.hypot(b[0]-a[0],b[1]-a[1])*.6);
+  const x0=Math.min(a[0],b[0])-pad, z0=Math.min(a[1],b[1])-pad, nx=Math.ceil((Math.max(a[0],b[0])+pad-x0)/cs)+1, nz=Math.ceil((Math.max(a[1],b[1])+pad-z0)/cs)+1;
+  if(nx*nz>90000) return null;
+  const N2=nx*nz, hg=new Float32Array(N2), sl=new Float32Array(N2), blk=new Uint8Array(N2);
+  for(let j=0;j<nz;j++) for(let i=0;i<nx;i++){ const k=j*nx+i, x=x0+i*cs, z=z0+j*cs; hg[k]=H(x,z); sl[k]=slopeAt(x,z);
+    blk[k]=!inWorld(x,z,8)||S.buildings.some(o=>Math.hypot(o.x-x,o.z-z)<o.r+3)?1:0; }
+  const idx=(x,z)=>clamp(Math.round((z-z0)/cs),0,nz-1)*nx+clamp(Math.round((x-x0)/cs),0,nx-1);
+  const st=idx(a[0],a[1]), gl=idx(b[0],b[1]); blk[st]=0; blk[gl]=0;
+  const D=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1],[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]];
+  const g=new Float32Array(N2).fill(1e9), from=new Int32Array(N2).fill(-1), done=new Uint8Array(N2);
+  const gx=gl%nx, gz=(gl/nx)|0, hh=k=>Math.hypot((k%nx)-gx,((k/nx)|0)-gz)*cs;
+  const heap=[]; const push=(k,f)=>{ heap.push([f,k]); let i=heap.length-1; while(i>0){ const p=(i-1)>>1; if(heap[p][0]<=heap[i][0]) break; [heap[p],heap[i]]=[heap[i],heap[p]]; i=p; } };
+  const pop=()=>{ const top=heap[0], last=heap.pop(); if(heap.length){ heap[0]=last; let i=0; for(;;){ const l=i*2+1,r=l+1; let m=i; if(l<heap.length&&heap[l][0]<heap[m][0]) m=l; if(r<heap.length&&heap[r][0]<heap[m][0]) m=r; if(m===i) break; [heap[m],heap[i]]=[heap[i],heap[m]]; i=m; } } return top; };
+  g[st]=0; push(st,hh(st)); let it=0;
+  while(heap.length&&it++<120000){ const [,k]=pop(); if(done[k]) continue; done[k]=1; if(k===gl) break;
+    const ki=k%nx, kj=(k/nx)|0;
+    for(const [di,dj] of D){ const i=ki+di, j=kj+dj; if(i<0||j<0||i>=nx||j>=nz) continue; const n=j*nx+i; if(done[n]||blk[n]) continue;
+      const d=Math.hypot(di,dj)*cs, gr=(hg[k]-hg[n])/d; if(gr>gmax||gr<-.03) continue;
+      const side=Math.sqrt(Math.max(0,sl[n]*sl[n]-gr*gr));
+      const c=g[k]+d*(1+(gr<.03?.6:0)+side*.7);
+      if(c<g[n]){ g[n]=c; from[n]=k; push(n,c+hh(n)); } } }
+  if(from[gl]<0) return null;
+  const path=[]; for(let k=gl;k!==-1;k=from[k]) path.push(k); path.reverse();
+  // string-pull: replace lattice zig-zags with the longest straight chords that still respect the grade
+  const P=path.map(k=>[x0+(k%nx)*cs,z0+((k/nx)|0)*cs]); P[0]=[a[0],a[1]]; P[P.length-1]=[b[0],b[1]];
+  const chordOK=(p,q)=>{ const L=Math.hypot(q[0]-p[0],q[1]-p[1]), n=Math.max(2,Math.ceil(L/3)), h=[];
+    for(let k=0;k<=n;k++){ const x=lerp(p[0],q[0],k/n), z=lerp(p[1],q[1],k/n); if(S.buildings.some(o=>Math.hypot(o.x-x,o.z-z)<o.r+2)) return false; h.push(H(x,z)); }
+    const st=L/n, w=Math.max(1,Math.round(12/st));
+    for(let k=0;k<n;k++){ const j=Math.min(n,k+w), run=(j-k)*st, gr=(h[k]-h[j])/run; if(gr>gmax||gr<-.03) return false; } return true; };
+  const out=[]; let i=0;
+  while(i<P.length-1){ let j=Math.min(P.length-1,i+40); while(j>i+1&&!chordOK(P[i],P[j])) j--; out.push(P[j]); i=j; }
+  out[out.length-1]=[b[0],b[1]];
+  return out;
+}
+// ---- earthworks: regrade a piste so its steepest part fits an easier class ----
+const REGRADE_G={green:.155,blue:.28,red:.45};
+function regradePlan(pts,diff){
+  const info=analyzePiste(pts), gT=REGRADE_G[diff], dn=info.dn, cum=info.cum, o=info.hs, n=dn.length;
+  const total=cum[n-1]; if(total<=0||(o[0]-o[n-1])/total>gT*.92) return {ok:false,why:'The piste drops too much over its length for that grade'};
+  const p=o.slice();
+  for(let i=1;i<n;i++) p[i]=Math.max(p[i],p[i-1]-gT*(cum[i]-cum[i-1]));
+  p[n-1]=o[n-1]; for(let i=n-2;i>=0;i--) p[i]=Math.min(p[i],p[i+1]+gT*(cum[i+1]-cum[i]));
+  let vol=0; for(let i=1;i<n;i++) vol+=Math.abs(p[i]-o[i])*(cum[i]-cum[i-1])*11*UNIT_M**3;
+  return {ok:true,dn,p,vol,cost:Math.round(vol*1.5*R.costMul*(S?.costIdx||1)),diff};
+}
+function applyRegrade(plan){
+  if(!plan||!plan.ok) return; const {dn,p}=plan, W=7.5, F=8, pos=tGeo.attributes.position;
+  let xa=1e9,xb=-1e9,za=1e9,zb=-1e9; for(const [x,z] of dn){ xa=Math.min(xa,x); xb=Math.max(xb,x); za=Math.min(za,z); zb=Math.max(zb,z); }
+  const c0=clamp(Math.floor((xa-W-F+HALF)/STEP),0,N), c1=clamp(Math.ceil((xb+W+F+HALF)/STEP),0,N), r0=clamp(Math.floor((za-W-F+HALF)/STEP),0,N), r1=clamp(Math.ceil((zb+W+F+HALF)/STEP),0,N);
+  for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++){ const x=-HALF+c*STEP, z=-HALF+r*STEP; let bd=1e9,bi=0;
+    for(let i=0;i<dn.length;i+=2){ const d=(dn[i][0]-x)**2+(dn[i][1]-z)**2; if(d<bd){bd=d;bi=i;} } bd=Math.sqrt(bd);
+    if(bd>W+F||S.buildings.some(o=>Math.hypot(o.x-x,o.z-z)<o.r+4)) continue;
+    const t=1-smooth(W,W+F,bd), k=r*NV+c; Hgt[k]=lerp(Hgt[k],p[bi],t); pos.setY(k,Hgt[k]); }
+  pos.needsUpdate=true; terrainChanged();
+}
+function regradePiste(p,diff){
+  const plan=regradePlan(p.pts,diff); if(!plan.ok){ toast('✖ '+plan.why); return; } if(S.money<plan.cost){ toast('✖ Not enough money'); return; }
+  S.money-=plan.cost; S.year.exp+=plan.cost; S.season.exp+=plan.cost; const was=p.diff;
+  applyRegrade(plan); world.remove(p.mesh); buildPiste(p); p.regrade=diff;
+  for(const l of S.lifts){ world.remove(l.mesh); const ph=l.phase; buildLiftMesh(l); l.phase=ph; }
+  for(const c of S.cannons){ c.mesh.position.y=H(c.x,c.z); }
+  addMsg(`🏗️ Earthworks on "${p.name}": ${fint(plan.vol)} m³ moved (${fmt(plan.cost)}). ${DIFF[was].n} → ${DIFF[p.diff].n}.`,'good');
+  if(p.diff===was) toast('The terrain is too rough for a full regrade — the piste is smoother but kept its rating');
+  afterBuild(); showInspector({kind:'piste',o:p});
+}
+function redrawPiste(p){
+  const refund=Math.round((PISTE.base+PISTE.perM*p.lengthM)*R.costMul*.5);
+  removeObj({kind:'piste',o:p}); S.money+=refund; hideInspector(); setTool('piste');
+  draft={pts:[p.pts[0]],name:p.name}; addMsg(`〰️ Redrawing "${p.name}" (+${fmt(refund)} back). Click to lay out the new line.`); afterBuild();
+}
 function pisteStartOK(x,z){
   for(const l of S.lifts) if(Math.hypot(l.bx-x,l.bz-z)<45) return true;
   for(const p of S.pistes) if(distToPath(p,x,z)<25) return true;
@@ -1510,11 +1595,13 @@ function renderToolInfo(){
   let extra='';
   if(tool==='piste'&&draft&&draft.pts.length>=2){ const info=analyzePiste(draft.pts), c=pisteCost(info);
     extra=`<p>Draft: <b style="color:#fff">${DIFF[info.diff].n}</b> · ${fint(info.lenM)} m · drop ${fint(info.drop)} m · avg ${Math.round(info.avgG*100)}% · max ${Math.round(info.maxG*100)}% · ${fmt(c.cost)}</p>`; }
+  if(tool==='piste') extra+=`<div class="sec" style="margin-top:10px">Route mode</div><div class="seg" id="routeSeg">${['free','green','blue','red','black'].map(k=>`<button data-rd="${k}" class="${routeDiff===k?'on':''}">${k==='free'?'Freehand':`<i class="dot" style="background:#${DIFF[k].c.toString(16).padStart(6,'0')}"></i>${DIFF[k].n}`}</button>`).join('')}</div><p style="font-size:12px">${routeDiff==='free'?'Click points to draw the piste yourself.':`Click a destination: the piste finds its own way down, adding switchbacks so it stays ${DIFF[routeDiff].n.toLowerCase()}.`}</p>`;
   if(draft) extra+=`<canvas id="profile" width="800" height="160"></canvas>`;
-  if(tool==='piste'&&draft&&draft.pts.length>=2) extra+=`<div class="row"><button class="primary" id="bFinish">Finish piste (Enter)</button><button id="bUndo">Undo point</button><button id="bCancel">Cancel</button></div>`;
+  if(tool==='piste'&&draft&&draft.pts.length>=2) extra+=`<div class="row"><button class="primary" id="bFinish">Finish piste (Enter)</button><button id="bUndoPt">Undo point</button><button id="bCancel">Cancel</button></div>`;
   else if(draft) extra+=`<div class="row"><button id="bCancel">Cancel (Esc)</button></div>`;
   el.innerHTML=`<h3>${m.icon} ${m.name} ${m.cost?`<span style="color:var(--warn);font-weight:500"> · ${m.cost}</span>`:''}</h3><p>${m.desc}</p>${m.hint?`<p style="color:#cfe3f5">${m.hint}</p>`:''}${extra}`;
-  const f=$('#bFinish'); if(f) f.onclick=finishPiste; const u=$('#bUndo'); if(u) u.onclick=()=>{ draft.pts.pop(); if(!draft.pts.length) draft=null; renderToolInfo(); updatePreview(); };
+  const f=$('#bFinish'); if(f) f.onclick=finishPiste; const u=$('#bUndoPt'); if(u) u.onclick=()=>{ draft.pts.pop(); if(!draft.pts.length) draft=null; routeCache=null; renderToolInfo(); updatePreview(); };
+  document.querySelectorAll('#routeSeg [data-rd]').forEach(b=>b.onclick=()=>{ routeDiff=b.dataset.rd; routeCache=null; renderToolInfo(); });
   const c=$('#bCancel'); if(c) c.onclick=()=>{ draft=null; previewLine.visible=false; previewRibbon.visible=false; renderToolInfo(); };
   if(draft) updatePreview();
 }
@@ -1594,13 +1681,17 @@ function updatePreview(){
   }
   if(tool==='piste'){
     if(!draft){ const ok=pisteStartOK(x,z); showTip((ok?'Click to start the piste here':'Start near a lift\'s top station or on another piste')+`\n${fint(altAt(x,z))} m · ${slTxt}`,cx,cy); previewLine.visible=false; previewRibbon.visible=false; return; }
-    const pts=[...draft.pts,[x,z]]; const info=analyzePiste(pts); const seg=analyzePiste(draft.pts.slice(-1).concat([[x,z]]));
-    const bad=seg.uphill||seg.maxG>1.05;
+    let leg=[[x,z]], noRoute=false;
+    if(routeDiff!=='free'){ const last=draft.pts[draft.pts.length-1];
+      if(!routeCache||Math.hypot(routeCache.x-x,routeCache.z-z)>4||routeCache.n!==draft.pts.length){ routeCache={x,z,n:draft.pts.length,r:autoRoute(last,[x,z],ROUTE_G[routeDiff])}; }
+      if(routeCache.r) leg=routeCache.r; else noRoute=true; }
+    const pts=[...draft.pts,...leg]; const info=analyzePiste(pts); const seg=analyzePiste(draft.pts.slice(-1).concat(leg));
+    const bad=noRoute||seg.uphill||seg.maxG>1.05;
     setRibbon(info);
     setPreview(info.dn.map(([a,b])=>new THREE.Vector3(a,H(a,b)+1.6,b)),bad?0xff5a5a:0xffffff);
     drawProfile({d:info.cum.map(v=>v*UNIT_M),hm:info.hs.map(altOfH),cols:info.gr.map(gradeKey)});
     const c=pisteCost(info);
-    showTip(`${DIFF[info.diff].n} · ${fint(info.lenM)} m · drop ${fint(info.drop)} m\nThis leg: avg ${Math.round(seg.avgG*100)}% · steepest ${Math.round(seg.maxG*100)}% · total ${fmt(c.cost)}${bad?'\n✖ '+(seg.uphill?'Pistes must go downhill':'Too steep (cliff)'):''}`,cx,cy); return;
+    showTip(`${DIFF[info.diff].n} · ${fint(info.lenM)} m · drop ${fint(info.drop)} m\nThis leg: avg ${Math.round(seg.avgG*100)}% · steepest ${Math.round(seg.maxG*100)}% · total ${fmt(c.cost)}${bad?'\n✖ '+(noRoute?`No ${DIFF[routeDiff].n.toLowerCase()} route to here — pick a lower or nearer point`:seg.uphill?'Pistes must go downhill':'Too steep (cliff)'):''}`,cx,cy); return;
   }
   if(tool==='cannon'){ const p=nearestPiste(x,z,25); showTip(p?`Snow cannon for "${p.name}" · ${fmt(CANNON.cost*R.costMul)}`:'Place next to a piste',cx,cy); }
 }
@@ -1628,10 +1719,12 @@ function onClick(cx,cy){
       // snap to lift top
       let sx=x,sz=z; for(const l of S.lifts) if(Math.hypot(l.bx-x,l.bz-z)<45){ const L=Math.hypot(l.bx-l.ax,l.bz-l.az); sx=l.bx+(l.bx-l.ax)/L*10; sz=l.bz+(l.bz-l.az)/L*10; }
       draft={pts:[[sx,sz]]}; renderToolInfo(); return; }
-    const seg=analyzePiste(draft.pts.slice(-1).concat([[x,z]]));
-    if(seg.uphill){ toast('✖ Pistes must go downhill'); return; } if(seg.maxG>1.05){ toast('✖ Too steep — that is a cliff'); return; }
     if(Math.hypot(x-draft.pts[draft.pts.length-1][0],z-draft.pts[draft.pts.length-1][1])<6) return;
-    draft.pts.push([x,z]);
+    let leg=[[x,z]];
+    if(routeDiff!=='free'){ const r=autoRoute(draft.pts[draft.pts.length-1],[x,z],ROUTE_G[routeDiff]); if(!r){ toast(`✖ No ${DIFF[routeDiff].n.toLowerCase()} route to there — pick a lower or nearer point`); return; } leg=r; }
+    const seg=analyzePiste(draft.pts.slice(-1).concat(leg));
+    if(seg.uphill){ toast('✖ Pistes must go downhill'); return; } if(seg.maxG>1.05){ toast('✖ Too steep — that is a cliff'); return; }
+    draft.pts.push(...leg); routeCache=null;
     const endLift=S.lifts.find(l=>Math.hypot(l.ax-x,l.az-z)<35); const nearV=Math.hypot(x-S.village.x,z-S.village.z)<60;
     if((endLift||nearV)&&draft.pts.length>=2){ finishPiste(); return; }
     renderToolInfo(); updatePreview(); return; }
@@ -1642,7 +1735,7 @@ function finishPiste(){
   if(!draft||draft.pts.length<2){ toast('Add at least one more point downhill'); return; }
   const info=analyzePiste(draft.pts); if(info.lenM<150){ toast('✖ A piste must be at least 150 m long'); return; }
   const c=pisteCost(info); if(S.money<c.cost){ toast('✖ Not enough money ('+fmt(c.cost)+')'); return; }
-  S.money-=c.cost; const p=addPiste(draft.pts); pushUndo('piste',p,c.cost); addMsg(`〰️ New ${DIFF[p.diff].n.toLowerCase()} piste "${p.name}" — ${fint(p.lengthM)} m (${fmt(c.cost)}).`);
+  S.money-=c.cost; const p=addPiste(draft.pts,draft.name); pushUndo('piste',p,c.cost); addMsg(`〰️ New ${DIFF[p.diff].n.toLowerCase()} piste "${p.name}" — ${fint(p.lengthM)} m (${fmt(c.cost)}).`);
   draft=null; previewLine.visible=false; previewRibbon.visible=false; afterBuild();
 }
 function afterBuild(){ rebuildGraph(); refreshDayState(); checkGoals(); tutCheck(); updateUndoBtn(); updateHUD(); renderToolInfo(); if(sideTab!=='news') renderSide(); updateVisuals(); }
@@ -1702,7 +1795,12 @@ function showInspector(o){
     <div class="kv"><span>Altitude</span><span>${fint(p.maxAlt)} → ${fint(p.minAlt)} m</span></div>
     <div class="kv"><span>Snow (lowest point)</span><span>${Math.round(p.depth||0)} cm ${p.art>0?`(${Math.round(p.art*(p.cov||0))} cm man-made)`:''}</span></div>
     <div class="kv"><span>Snow cannons</span><span>${S.cannons.filter(c=>c.piste===p.id).length} (${Math.round((p.cov||0)*100)}% coverage)${p.making?' · making snow ❄️':''}</span></div>
-    <div class="kv"><span>Ends at</span><span>${p.toLifts.length?p.toLifts.map(l=>l.name).join(', '):p.toPistes.length?p.toPistes.map(q=>q.name).join(', '):'—'}</span></div>`;
+    <div class="kv"><span>Ends at</span><span>${p.toLifts.length?p.toLifts.map(l=>l.name).join(', '):p.toPistes.length?p.toPistes.map(q=>q.name).join(', '):'—'}</span></div>
+    ${p.regrade?`<div class="kv"><span>Earthworks</span><span>Regraded to ${DIFF[p.regrade].n.toLowerCase()}</span></div>`:''}`;
+    const easier=['green','blue','red'].filter(k=>['green','blue','red','black'].indexOf(k)<['green','blue','red','black'].indexOf(p.diff));
+    if(easier.length){ h+=`<div class="sec">Earthworks</div><p style="color:var(--muted);margin:2px 0 6px;font-size:12px">Cut the bumps and fill the dips so the steepest part fits an easier grade. Permanent.</p><div class="row" style="margin-top:4px">`;
+      for(const k of easier){ const pl=regradePlan(p.pts,k); h+=`<button data-rg="${k}" ${pl.ok&&S.money>=pl.cost?'':'disabled'} title="${pl.ok?fint(pl.vol)+' m³ of earth':pl.why}"><i class="dot" style="background:#${DIFF[k].c.toString(16).padStart(6,'0')}"></i>${DIFF[k].n} · ${pl.ok?fmt(pl.cost):'not possible'}</button>`; }
+      h+=`</div>`; }
   } else if(o.kind==='building'){ const b=o.o,d=BLD[b.type];
     h=`<h3>${d.icon} ${d.name}</h3><p style="color:var(--muted);margin:2px 0 6px">${d.desc}</p>
     <div class="kv"><span>Altitude</span><span>${fint(altOfH(b.y))} m</span></div><div class="kv"><span>Upkeep</span><span>${fmt(d.upkeep*(1+.4*caps().scale)*(S.costIdx||1))}/day</span></div>`;
@@ -1716,12 +1814,15 @@ function showInspector(o){
     if((l.cond??100)<92){ const oc=overhaulCost(l); h+=`<button id="iOver" ${S.money<oc?'disabled':''}>🔧 Overhaul · ${fmt(oc)}</button>`; }
     h+=`</div>`; }
   h+=`<div class="row">`;
-  if(o.kind==='lift'||o.kind==='piste') h+=`<button id="iToggle">${o.o.closed?'Open':'Close'}</button>`;
+  if(o.kind==='lift'||o.kind==='piste') h+=`<button id="iToggle">${o.o.closed?'Reopen':o.kind==='lift'?'Close lift':'Close piste'}</button>`;
+  if(o.kind==='piste') h+=`<button id="iRedraw" title="Remove it and draw a new line from the same start (50% refund)">〰️ Redraw</button>`;
   if(!(o.kind==='building'&&o.o.type==='hall')) h+=`<button class="danger" id="iDemo">Demolish</button>`;
-  h+=`<button id="iClose">Close</button></div>`;
+  h+=`<button id="iClose">Done</button></div>`;
   el.innerHTML=h;
   const t=$('#iToggle'); if(t) t.onclick=()=>{ o.o.closed=!o.o.closed; refreshDayState(); showInspector(o); };
   const dm=$('#iDemo'); if(dm) dm.onclick=()=>demolish(o);
+  const rd=$('#iRedraw'); if(rd) rd.onclick=()=>redrawPiste(o.o);
+  document.querySelectorAll('#inspector [data-rg]').forEach(b=>b.onclick=()=>regradePiste(o.o,b.dataset.rg));
   document.querySelectorAll('#inspector [data-up]').forEach(b=>b.onclick=()=>doUpgrade(o.o,b.dataset.up));
   const ov=$('#iOver'); if(ov) ov.onclick=()=>{ const c=overhaulCost(o.o); S.money-=c; o.o.cond=100; addMsg(`🔧 ${o.o.name} was overhauled (${fmt(c)}).`,'good'); sfx('build'); updateHUD(); showInspector(o); };
   $('#iClose').onclick=hideInspector;
@@ -1896,10 +1997,11 @@ function helpModal(){
 
 // ================= save / load =================
 const SAVEKEY='alpenglow_save_v2';
-const SLOT_KEYS=['alpenglow_save_v2','alpenglow_slot_1','alpenglow_slot_2','alpenglow_slot_3'];
-const slotName=k=>k===SAVEKEY?'Autosave':'Slot '+k.slice(-1);
-function saveGame(silent,key=SAVEKEY){
-  if(!S) return;
+const SCENKEY='alpenglow_scen'; let AUTOKEY=SAVEKEY, pendingScenario=null;
+const SLOT_KEYS=['alpenglow_save_v2',SCENKEY,'alpenglow_slot_1','alpenglow_slot_2','alpenglow_slot_3'];
+const slotName=k=>k===SAVEKEY?'Career autosave':k===SCENKEY?'Scenario autosave':'Slot '+k.slice(-1);
+const EXTRA_KEYS=['staff','wageLvl','morale','autoStaff','reviews','scenario'];
+function saveData(){
   const D=dateOf(S.day);
   const data={regionId:R.id,village:S.village,money:S.money,day:S.day,rep:S.rep,ticket:S.ticket,summerTicket:S.summerTicket,snowmaking:S.snowmaking,loan:S.loan,snow:S.snow,anom:S.anom,wx:S.wx,
     lifts:S.lifts.map(l=>({id:l.id,type:l.type,ax:l.ax,az:l.az,bx:l.bx,bz:l.bz,name:l.name,closed:l.closed,cond:l.cond})),
@@ -1909,28 +2011,52 @@ function saveGame(silent,key=SAVEKEY){
     goalsDone:S.goalsDone,nextId:S.nextId,negDays:S.negDays,record:S.record,season:S.season,year:S.year,lastYear:S.lastYear,bestYearProfit:S.bestYearProfit,hist:S.hist,msgs:S.msgs.slice(0,40),today:S.today,
     costIdx:S.costIdx,passPrice:S.passPrice,passHolders:S.passHolders,booked:S.booked,active:S.active,campaigns:S.campaigns,avy:S.avy,fresh3:S.fresh3,avyControl:S.avyControl,winterType:S.winterType,rivals:S.rivals,tut:S.tut,
     savedAt:Date.now()};
+  for(const k of EXTRA_KEYS) if(S[k]!==undefined) data[k]=S[k];
+  data.pistes.forEach((d,i)=>{ if(S.pistes[i].regrade) d.regrade=S.pistes[i].regrade; });
+  return data;
+}
+function saveGame(silent,key=AUTOKEY){
+  if(!S) return; const data=saveData();
   try{ localStorage.setItem(key,JSON.stringify(data)); if(!silent) toast(`💾 Saved to ${slotName(key)}`); }catch(e){ if(!silent) toast('Could not save in this browser'); }
 }
-function readMeta(k){ try{ const d=JSON.parse(localStorage.getItem(k)); if(!d) return null; const D=dateOf(d.day); return {region:(REGIONS.find(r=>r.id===d.regionId)||{}).name,date:`${D.dom} ${MNAME[D.month]} · Year ${D.year}`,money:d.money,at:d.savedAt}; }catch(e){ return null; } }
+function readMeta(k){ try{ const d=JSON.parse(localStorage.getItem(k)); if(!d) return null; const D=dateOf(d.day); return {scen:d.scenario?(SCENARIOS.find(x=>x.id===d.scenario.id)||{}).name:null,region:(REGIONS.find(r=>r.id===d.regionId)||{}).name,date:`${D.dom} ${MNAME[D.month]} · Year ${D.year}`,money:d.money,at:d.savedAt}; }catch(e){ return null; } }
 function anySave(){ return SLOT_KEYS.some(k=>{ try{ return !!localStorage.getItem(k); }catch(e){ return false; } }); }
 function slotsModal(mode){
-  const keys=mode==='save'?SLOT_KEYS.slice(1):SLOT_KEYS;
+  const keys=mode==='save'?SLOT_KEYS.filter(k=>k!==SAVEKEY&&k!==SCENKEY):SLOT_KEYS;
   openModal(`<h2>${mode==='save'?'💾 Save game':'📂 Load game'}</h2>${keys.map(k=>{ const m=readMeta(k);
-    return `<div class="slot"><div><b>${slotName(k)}</b><br><span style="color:var(--muted)">${m?`${m.region} · ${m.date} · ${fmt(m.money)}${m.at?' · '+new Date(m.at).toLocaleDateString():''}`:'Empty'}</span></div><div style="display:flex;gap:6px">${mode==='save'?`<button data-sv="${k}">${m?'Overwrite':'Save here'}</button>`:m?`<button class="primary" data-ld="${k}">Load</button>${k!==SAVEKEY?`<button class="danger" data-del="${k}">Delete</button>`:''}`:''}</div></div>`; }).join('')}
-    <div style="text-align:right;margin-top:12px"><button id="mClose">Close</button></div>`);
+    return `<div class="slot"><div><b>${slotName(k)}</b><br><span style="color:var(--muted)">${m?`${m.scen?m.scen+' · ':''}${m.region} · ${m.date} · ${fmt(m.money)}${m.at?' · '+new Date(m.at).toLocaleDateString():''}`:'Empty'}</span></div><div style="display:flex;gap:6px">${mode==='save'?`<button data-sv="${k}">${m?'Overwrite':'Save here'}</button>`:m?`<button class="primary" data-ld="${k}">Load</button>${k!==SAVEKEY&&k!==SCENKEY?`<button class="danger" data-del="${k}">Delete</button>`:''}`:''}</div></div>`; }).join('')}
+    <div class="sec">Backup file</div><p style="color:var(--muted);margin:2px 0 8px">Browser saves can be lost if site data is cleared. Export a file to keep a copy, or move your game to another computer.</p>
+    <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:6px"><div style="display:flex;gap:8px">${S?'<button id="mExport">📂 Export to file</button>':''}<button id="mImport">⬆ Import file</button></div><button id="mClose">Close</button></div>`);
   $('#mClose').onclick=closeModal;
+  const ex=$('#mExport'); if(ex) ex.onclick=exportSave;
+  $('#mImport').onclick=importSave;
   document.querySelectorAll('[data-sv]').forEach(b=>b.onclick=()=>{ saveGame(false,b.dataset.sv); saveGame(true); closeModal(); });
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ try{ localStorage.removeItem(b.dataset.del); }catch(e){} slotsModal(mode); });
   document.querySelectorAll('[data-ld]').forEach(b=>b.onclick=async()=>{ closeModal(); if(await loadGame(b.dataset.ld)){ controls.autoRotate=false; enterGame(); toast('Welcome back!'); } });
 }
+function exportSave(){
+  if(!S) return; const D=dateOf(S.day), data=saveData();
+  const blob=new Blob([JSON.stringify(data)],{type:'application/json'}), a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=`alpenglow-${R.id}-year${D.year}-${MNAME[D.month].toLowerCase()}${D.dom}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  toast('📂 Save exported to your downloads');
+}
+function importSave(){
+  const inp=document.createElement('input'); inp.type='file'; inp.accept='.json,application/json';
+  inp.onchange=async()=>{ const f=inp.files[0]; if(!f) return; let data=null; try{ data=JSON.parse(await f.text()); }catch(e){}
+    if(!data||typeof data.day!=='number'||!Array.isArray(data.lifts)||!REGIONS.some(r=>r.id===data.regionId)){ toast('✖ That file is not an Alpenglow save'); return; }
+    closeModal(); if(await loadGame(data)){ controls.autoRotate=false; enterGame(); saveGame(true); toast('Save imported — welcome back!'); } };
+  inp.click();
+}
 async function loadGame(key=SAVEKEY){
-  let data; try{ data=JSON.parse(localStorage.getItem(key)); }catch(e){} if(!data) return false;
+  let data=typeof key==='object'?key:null; if(!data){ try{ data=JSON.parse(localStorage.getItem(key)); }catch(e){} } if(!data) return false;
+  AUTOKEY=data.scenario?SCENKEY:SAVEKEY;
   clearWorld(); await withBusy('Loading terrain…',loadTerrain(REGIONS.find(r=>r.id===data.regionId)||REGIONS[1]));
   S={...data,lifts:[],pistes:[],buildings:[],cannons:[]}; S.villageAlt=altAt(S.village.x,S.village.z);
   for(const b of data.buildings){ const d=BLD[b.type]; const o={...b,r:Math.hypot(d.size[0],d.size[2])/2}; { const hs=footprint(o.type,o.x,o.z,o.rot).map(([a,c])=>H(a,c)); o.y=hs.reduce((a,c)=>a+c,0)/hs.length; } S.buildings.push(o); flattenFor(o); makeBuildingMesh(o); clearTrees((a,c)=>Math.hypot(a-o.x,c-o.z)<o.r+2); }
   terrainChanged();
+  for(const p of data.pistes) if(p.regrade) applyRegrade(regradePlan(p.pts,p.regrade));
   for(const l of data.lifts){ const o=addLift(l.type,{x:l.ax,z:l.az},{x:l.bx,z:l.bz},l.name); o.id=l.id; o.closed=l.closed; o.cond=l.cond??100; }
-  for(const p of data.pistes){ const o=addPiste(p.pts,p.name); o.id=p.id; o.closed=p.closed; o.art=p.art||0; }
+  for(const p of data.pistes){ const o=addPiste(p.pts,p.name); if(p.regrade) o.regrade=p.regrade; o.id=p.id; o.closed=p.closed; o.art=p.art||0; }
   for(const c of data.cannons){ const o={...c}; S.cannons.push(o); makeCannonMesh(o); }
   clearTrees((x,z)=>Math.hypot(x-S.village.x,z-S.village.z)<12);
   ensureState(); undoStack.length=0; rebuildGraph();
@@ -1947,7 +2073,7 @@ function clearWorld(){ document.querySelectorAll('#badges .badge').forEach(e=>e.
 function showTitle(){
   menuMode=true; founding=false; $('#title').classList.remove('hidden'); $('#titleMain').classList.remove('hidden'); $('#titleRegions').classList.add('hidden');
   ['#top','#tools','#side','#toolinfo','#banner'].forEach(s=>$(s).classList.add('hidden'));
-  let has=false; try{ has=!!localStorage.getItem(SAVEKEY); }catch(e){} $('#bContinue').classList.toggle('hidden',!has); $('#bNew').classList.toggle('primary',!has); if(has) $('#titleMain').prepend($('#bContinue')); $('#bLoad').classList.toggle('hidden',!anySave());
+  let has=false; try{ has=!!localStorage.getItem(SAVEKEY); }catch(e){} $('#bContinue').classList.toggle('hidden',!has); $('#bNew').classList.toggle('primary',!has); if(has) $('#titleMain').prepend($('#bContinue')); $('#bLoad').classList.remove('hidden');
   renderTut();
 }
 let chosenRegion=REGIONS[1];
@@ -2022,7 +2148,12 @@ syncSetBtns();
 addEventListener('pointerdown',()=>audioInit());
 $('#bHelp').onclick=helpModal;
 $('#bMenu').onclick=()=>{ openModal(`<h2>Main menu?</h2><p>Your game will be saved.</p><div style="text-align:right;display:flex;gap:8px;justify-content:flex-end"><button id="mNo">Cancel</button><button class="primary" id="mYes">Save & exit</button></div>`); $('#mNo').onclick=closeModal; $('#mYes').onclick=()=>{ closeModal(); toMenu(); }; };
-$('#bNew').onclick=()=>{ previewRegion(chosenRegion); showRegions(); };
+function confirmReplace(key,go){
+  const m=readMeta(key); if(!m){ go(); return; }
+  openModal(`<h2>Replace your autosave?</h2><p>Starting this will overwrite the ${slotName(key).toLowerCase()} (${m.scen?m.scen+' · ':''}${m.region}, ${m.date}, ${fmt(m.money)}).</p><p style="color:var(--muted)">To keep it, load it and save it to a slot or export it to a file first.</p><div style="display:flex;gap:8px;justify-content:flex-end"><button id="mNo">Cancel</button><button class="danger" id="mYes">Start anyway</button></div>`);
+  $('#mNo').onclick=closeModal; $('#mYes').onclick=()=>{ closeModal(); go(); };
+}
+$('#bNew').onclick=()=>confirmReplace(SAVEKEY,()=>{ pendingScenario=null; previewRegion(chosenRegion); showRegions(); });
 $('#bBack').onclick=showTitle;
 $('#bPick').onclick=beginFounding;
 $('#bContinue').onclick=async()=>{ if(await loadGame()){ controls.autoRotate=false; enterGame(); toast('Welcome back!'); } };
@@ -2061,7 +2192,7 @@ function loop(now){
 controls.autoRotate=true; controls.autoRotateSpeed=.3; camera.position.set(0,1100,1500);
 requestAnimationFrame(loop);
 loadTerrain(chosenRegion).then(()=>{ updateVisuals(); $('#loading').remove(); showTitle(); });
-window.__game={get undoStack(){return undoStack;},undo,doUpgrade,upgradeInfo,EVENTS,CAMPAIGNS,saveGame,loadGame,get tod(){return tod;},set tod(v){tod=v;},scene,get trees(){return trees;},treeCones,treeSnow,Hany,loadTerrain,REGIONS,TU,get S(){return S;},simulateDay,setTool,onClick,pickTerrain,H,startCareer,R:()=>R,camera,controls,analyzePiste,liftInfo,addLift,addPiste,afterBuild,addBuilding,checkBuilding,flyTo,set speed(v){speed=v;}};
+window.__game={autoRoute,regradePlan,regradePiste,exportSave,saveData,get undoStack(){return undoStack;},undo,doUpgrade,upgradeInfo,EVENTS,CAMPAIGNS,saveGame,loadGame,get tod(){return tod;},set tod(v){tod=v;},scene,get trees(){return trees;},treeCones,treeSnow,Hany,loadTerrain,REGIONS,TU,get S(){return S;},simulateDay,setTool,onClick,pickTerrain,H,startCareer,R:()=>R,camera,controls,analyzePiste,liftInfo,addLift,addPiste,afterBuild,addBuilding,checkBuilding,flyTo,set speed(v){speed=v;}};
 </script>
 <script>
 setTimeout(()=>{ const l=document.getElementById('loading'); if(l) l.textContent='Could not load the 3D engine. Check your internet connection and reload.'; },15000);
