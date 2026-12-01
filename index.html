@@ -975,9 +975,9 @@ function makeBuildingMesh(b){
       k.box(0x8b6b3d,10,3,8,-4,0,-3); const rg=new THREE.BoxGeometry(6,1,10); rg.rotateX(-.35); k.geo(0x9b7b4d,rg,4,1.5,3);
       k.box(0x3a3f46,5,4,4,-5,4,4); k.box(0xdddddd,.3,9,.3,7,4.5,-7); k.box(0xff7a00,.1,2,3,7,8,-5.4); break; }
   }
-  const roof=k.build(inner,roofMat); if(roof) b.roofMesh=roof; b.inner=inner; if(b.catSpot) addDepotCat(b);
+  const roof=k.build(inner,roofMat); if(roof) b.roofMesh=roof; b.inner=inner;
   g.position.set(b.x,b.y,b.z); g.rotation.y=b.rot;
-  world.add(g); b.mesh=g;
+  world.add(g); b.mesh=g; if(b.catSpot) addDepotCat(b);
 }
 function footprint(type,x,z,rot){
   const [w,,l]=BLD[type].size, c=Math.cos(rot), s=Math.sin(rot); const pts=[[x,z]];
@@ -2013,7 +2013,12 @@ fetch('snowcat.bin').then(r=>r.ok?r.arrayBuffer():null).then(buf=>{ if(!buf) ret
 function addDepotCat(b){
   if(!b.inner||b.parkedCat) return; if(!catModel) return;
   const m=new THREE.Mesh(catModel,catMats.model); m.castShadow=true; m.receiveShadow=true;
-  m.position.set(b.catSpot[0],b.catSpot[1],b.catSpot[2]); m.rotation.y=Math.PI/2; m.scale.setScalar(1.15); b.inner.add(m); b.parkedCat=m;
+  m.position.set(b.catSpot[0],0,b.catSpot[2]); m.rotation.y=Math.PI/2; m.scale.setScalar(1.15); b.inner.add(m); b.parkedCat=m;
+  // sit it on the real ground (it is parked beyond the levelled pad) and tilt it with the slope
+  b.mesh.updateMatrixWorld(true); const half=4.2*1.15, P=new THREE.Vector3(), F=new THREE.Vector3(), Bk=new THREE.Vector3();
+  m.getWorldPosition(P); F.set(0,0,half).applyMatrix4(m.matrixWorld); Bk.set(0,0,-half).applyMatrix4(m.matrixWorld);
+  const hf=Hmesh(F.x,F.z), hb=Hmesh(Bk.x,Bk.z), hc=Hmesh(P.x,P.z), yw=Math.max((hf+hb)/2,hc)+.03, run=Math.hypot(F.x-Bk.x,F.z-Bk.z)||1;
+  m.position.y=(yw-b.y)/BS; m.rotation.set(Math.atan2(hb-hf,run),Math.PI/2,0,'YXZ');
 }
 function fillCat(inner){
   for(const m of [...inner.children]) if(m.userData.body) inner.remove(m);
