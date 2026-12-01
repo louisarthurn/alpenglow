@@ -1115,41 +1115,60 @@ function genVillage(){
   const vx=S.village.x, vz=S.village.z; let rs=Math.abs(Math.floor(vx*73856093^vz*19349663))%233280||7; const rng=()=>((rs=(rs*9301+49297)%233280)/233280);
   const nearRiver=(x,z,d)=>river&&river.userData.pts.some(([rx,rz])=>Math.hypot(rx-x,rz-z)<d);
   const blocked=(x,z,r)=>S.buildings.some(b=>Math.hypot(b.x-x,b.z-z)<b.r+r)||S.lifts.some(l=>distToSeg(x,z,l.ax,l.az,l.bx,l.bz)<r+4)||S.pistes.some(p=>distToPath(p,x,z)<p.width/2+r)||(S.trails||[]).some(t=>distToPath(t,x,z)<t.width/2+r);
+  const slopeDir=(x,z)=>{ const gx=H(x+2,z)-H(x-2,z), gz=H(x,z+2)-H(x,z-2); return Math.hypot(gx,gz)<.02?null:Math.atan2(-gx,-gz); }; // downhill heading
   // main street: the flattest direction through the village, shifted off the hall
   let best=0,bs=1e9; for(let a=0;a<Math.PI;a+=Math.PI/36){ const dx=Math.cos(a),dz=Math.sin(a); let sc=0; for(const t of [-90,-60,-30,30,60,90]){ const x=vx+dx*t,z=vz+dz*t; sc+=Math.abs(H(x,z)-H(vx,vz))/Math.abs(t)+(nearRiver(x,z,5)?.15:0)+(inWorld(x,z,20)?0:.5); } if(sc<bs){ bs=sc; best=a; } }
   const dx=Math.cos(best), dz=Math.sin(best), px=-dz, pz=dx; let off=5;
   if(nearRiver(vx+px*off,vz+pz*off,6)||H(vx+px*8,vz+pz*8)-H(vx,vz)>H(vx-px*8,vz-pz*8)-H(vx,vz)) off=-5;
-  const mk=(t0,t1,step,ox,oy,ux,uz,wig)=>{ const out=[]; for(let t=t0;t<=t1+.01;t+=step){ const w=wig?Math.sin(t*.021+rng()*.2)*wig:0, x=ox+ux*t-uz*w, z=oy+uz*t+ux*w; if(!inWorld(x,z,18)||nearRiver(x,z,3.5)) { if(out.length) break; else continue; } out.push([x,z]); } return out; };
-  const okRoad=pts=>pts.length>=2&&roadInfo(pts).maxG<=ROAD.maxG;
-  const trim=pts=>{ while(pts.length>2&&!okRoad(pts)) pts.length-=1; return pts; };
-  // grow the main street outwards from the centre in both directions, stopping where it gets too steep
-  const half=sg=>trim(mk(0,170,15,vx+px*off,vz+pz*off,dx*sg,dz*sg,4));
-  const A=half(1), B=half(-1); const main=[...B.reverse(),...A.slice(1)];
-  if(main.length>=2) addRoad(main,'Dorfstrasse',true);
-  const sides=[];
-  for(const t of [-38,34,70,-72]){ if(rng()<.25&&Math.abs(t)>60) continue;
-    const sg=(t>0?1:-1)*(rng()<.5?1:-1), ox=vx+dx*t+px*off, oz=vz+dz*t+pz*off, L=28+rng()*22;
-    const pts=trim(mk(0,L,7,ox,oz,px*sg,pz*sg,2)); if(pts.length>=3&&!blocked(pts[pts.length-1][0],pts[pts.length-1][1],2)) sides.push(addRoad(pts,null,true)); }
-  // houses along the streets
-  const houses=[]; let church=false;
-  const tryHouse=(x,z,rot,k)=>{
+  // a street that wanders: its heading drifts a little each step and picks the gentlest of a few options
+  const walk=(x,z,hd,len,step,turn,pull)=>{ const out=[[x,z]]; let h=hd;
+    for(let d=step;d<=len;d+=step){ let bestP=null,bg=1e9;
+      for(const c of [-turn,-turn/2,0,turn/2,turn]){ const hh=h+c+(rng()-.5)*turn*.6, nx=x+Math.sin(hh)*step, nz=z+Math.cos(hh)*step;
+        if(!inWorld(nx,nz,18)||nearRiver(nx,nz,4)) continue; const g=Math.abs(H(nx,nz)-H(x,z))/step+Math.abs(c)*(pull||.02)+rng()*.02; if(g<bg){ bg=g; bestP=[nx,nz,hh]; } }
+      if(!bestP||Math.abs(H(bestP[0],bestP[1])-H(x,z))/step>ROAD.maxG*.85) break; [x,z,h]=bestP; out.push([x,z]); }
+    return out; };
+  const hd0=Math.atan2(dx,dz), ox=vx+px*off, oz=vz+pz*off;
+  const A=walk(ox,oz,hd0,170,12,.22,.06), B=walk(ox,oz,hd0+Math.PI,170,12,.22,.06);
+  const main=[...B.reverse(),...A.slice(1)]; let mainR=null; if(main.length>=2) mainR=addRoad(main,'Dorfstrasse',true);
+  // lanes branching off at uneven spots and angles, some curling, one or two branching again
+  const lanes=[]; const branch=(r,n,lenMin,lenMax)=>{ const P=r.path.pts; for(let k=0;k<n;k++){
+      const i=Math.floor(P.length*(.15+rng()*.7)), a=P[Math.max(0,i-2)], b=P[Math.min(P.length-1,i+2)], h=Math.atan2(b.x-a.x,b.z-a.z);
+      if(Math.hypot(P[i].x-vx,P[i].z-vz)>75) continue;
+      const hd=h+(rng()<.5?1:-1)*(Math.PI/2+(rng()-.5)*1.1), pts=walk(P[i].x,P[i].z,hd,22+rng()*(lenMax-lenMin)+lenMin-22,6,.45,.01);
+      if(pts.length>=4&&!blocked(pts[pts.length-1][0],pts[pts.length-1][1],2)&&!lanes.some(l=>distToPath(l,pts[2][0],pts[2][1])<8)) lanes.push(addRoad(pts,null,true)); } };
+  if(mainR) branch(mainR,3+Math.floor(rng()*3),26,55);
+  for(const l of [...lanes]) if(rng()<.4) branch(l,1,18,32);
+  // houses
+  const houses=[];
+  const tryHouse=(x,z,rot,k,force)=>{
     const dc=Math.hypot(x-vx,z-vz); if(dc<7.5&&k!==5) return false;
-    const pr=dc<24?.95:dc<38?.7:dc<52?.3:0; if(k!==3&&k!==5&&rng()>pr) return false;
+    const pr=dc<22?.9:dc<36?.65:dc<52?.3:0; if(!force&&k!==3&&k!==5&&rng()>pr) return false;
     if(!inWorld(x,z,20)||nearRiver(x,z,5)||blocked(x,z,3)) return false;
-    if(houses.some(h=>Math.hypot(h.x-x,h.z-z)<(k===3||h.k===3?6.5:3.4))) return false;
+    if(houses.some(h=>Math.hypot(h.x-x,h.z-z)<(k===3||h.k===3?6.5:3.3))) return false;
     if(S.roads.some(r=>distToPath(r,x,z)<ROAD.W/2+1.5)) return false;
     const hs=[[-1.6,-1.6],[1.6,-1.6],[1.6,1.6],[-1.6,1.6]].map(([a,b])=>H(x+a,z+b)); if(Math.max(...hs)-Math.min(...hs)>.9) return false;
     houses.push({x,z,rot,k,s:Math.floor(rng()*1e5),ro:Math.floor(rng()*decoRoofs.length)}); return true; };
+  const pickK=dc=>{ const r=rng(); return dc>40&&r<.3?2:r<.42?0:r<.72?1:r<.86?4:2; };
   // church across the street from the hall, fountain on the square in front of it
-  for(const t of [20,-20,32,-32]){ const sg=-Math.sign(off), x=vx+dx*t+px*(off+sg*4.6), z=vz+dz*t+pz*(off+sg*4.6); if(tryHouse(x,z,Math.atan2(-sg*px,-sg*pz),3)){ church=true; break; } }
+  for(const t of [20,-20,32,-32]){ const sg=-Math.sign(off), x=vx+dx*t+px*(off+sg*4.6), z=vz+dz*t+pz*(off+sg*4.6); if(tryHouse(x,z,Math.atan2(-sg*px,-sg*pz)+(rng()-.5)*.3,3)) break; }
   tryHouse(vx+dx*7,vz+dz*7,0,5);
+  // along the streets: uneven gaps, set-backs and angles
   for(const r of S.roads){ const P=r.path.pts;
-    for(let i=1;i<P.length-1;i++){ if(i%3) continue; const a=P[i-1],b=P[i+1], ux=b.x-a.x, uz=b.z-a.z, L=Math.hypot(ux,uz)||1, rot=Math.atan2(ux/L,uz/L);
-      for(const sg of [-1,1]){ const o=2.9+rng()*.6, x=P[i].x-uz/L*o*sg, z=P[i].z+ux/L*o*sg, dc=Math.hypot(x-vx,z-vz);
-        let k=rng()<.45?0:rng()<.55?1:rng()<.5?4:2; if(dc>40&&rng()<.35) k=2;
-        tryHouse(x,z,rot+(rng()<.5?0:Math.PI),k);
-        if(dc<30&&rng()<.55){ const o2=o+3.7; tryHouse(P[i].x-uz/L*o2*sg+ux/L*1.2,P[i].z+ux/L*o2*sg+uz/L*1.2,rot+(rng()<.5?Math.PI/2:-Math.PI/2)+(rng()-.5)*.5,rng()<.5?0:1); } } } }
-  S.deco=houses; for(const h of houses) clearTrees((a,c)=>Math.hypot(a-h.x,c-h.z)<(h.k===3?4:2.6));
+    for(const sg of [-1,1]) for(let i=1+Math.floor(rng()*3);i<P.length-1;i+=2+Math.floor(rng()*3)){
+      const a=P[i-1],b=P[i+1], ux=b.x-a.x, uz=b.z-a.z, L=Math.hypot(ux,uz)||1, rot=Math.atan2(ux/L,uz/L);
+      if(rng()<.18) continue;
+      const o=2.7+rng()*2.2, x=P[i].x-uz/L*o*sg+ux/L*(rng()-.5)*1.2, z=P[i].z+ux/L*o*sg+uz/L*(rng()-.5)*1.2, dc=Math.hypot(x-vx,z-vz);
+      const sd=slopeDir(x,z), base=rng()<.55?rot+(rng()<.5?0:Math.PI):rot+Math.PI/2*(rng()<.5?1:-1);
+      tryHouse(x,z,(sd!==null&&rng()<.35?sd:base)+(rng()-.5)*.45,pickK(dc)); } }
+  // infill behind the streets, in loose clusters, gables mostly facing down the valley side
+  for(let n=0;n<90;n++){ const ang=rng()*Math.PI*2, rad=9+Math.pow(rng(),1.4)*32, x=vx+Math.cos(ang)*rad, z=vz+Math.sin(ang)*rad;
+    if(!houses.some(h=>Math.hypot(h.x-x,h.z-z)<8)&&rng()<.6) continue;
+    const sd=slopeDir(x,z); tryHouse(x,z,(sd??rng()*6.28)+(rng()-.5)*.6,pickK(rad)); }
+  // a few farmsteads out in the meadows: farmhouse with its barn
+  for(let n=0;n<14&&houses.filter(h=>h.farm).length<10;n++){ const ang=rng()*Math.PI*2, rad=48+rng()*40, x=vx+Math.cos(ang)*rad, z=vz+Math.sin(ang)*rad;
+    const sd=slopeDir(x,z)??rng()*6.28;
+    if(tryHouse(x,z,sd+(rng()-.5)*.3,rng()<.5?4:0,true)){ houses[houses.length-1].farm=true; const bx=x+Math.cos(sd)*4.2+Math.sin(sd)*1.5, bz=z-Math.sin(sd)*4.2+Math.cos(sd)*1.5; if(tryHouse(bx,bz,sd+Math.PI/2+(rng()-.5)*.3,2,true)) houses[houses.length-1].farm=true; } }
+  S.deco=houses.map(({farm,...h})=>h); for(const h of houses) clearTrees((a,c)=>Math.hypot(a-h.x,c-h.z)<(h.k===3?4:2.6));
   buildDeco();
 }
 
