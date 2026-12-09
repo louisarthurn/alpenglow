@@ -1146,6 +1146,15 @@ function addBuilding(type,x,z,rot,y,free){
   clearDeco(h=>Math.hypot(h.x-x,h.z-z)<b.r+2.4); if(S.roads&&S.roads.length&&!free) rebuildRoads();
   return b;
 }
+function flattenRect(cx,cz,fx,fz,z0,z1,hw,y){ // level an oriented rectangle (along fx,fz from z0 to z1, half-width hw) to height y, blending over ~5 units
+  const R0=Math.max(Math.abs(z0),Math.abs(z1))+hw+6, pos=tGeo.attributes.position, patch={i:[],v:[]};
+  const c0=clamp(Math.floor((cx-R0+HALF)/STEP),0,N), c1=clamp(Math.ceil((cx+R0+HALF)/STEP),0,N), r0=clamp(Math.floor((cz-R0+HALF)/STEP),0,N), r1=clamp(Math.ceil((cz+R0+HALF)/STEP),0,N);
+  for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++){ const i=r*NV+c, dx=-HALF+c*STEP-cx, dz=-HALF+r*STEP-cz, al=dx*fx+dz*fz, lt=-dx*fz+dz*fx;
+    const out=Math.hypot(Math.max(0,z0-al,al-z1),Math.max(0,Math.abs(lt)-hw)), t=1-smooth(.6,5.5,out);
+    if(t>0){ patch.i.push(i); patch.v.push(Hgt[i]); Hgt[i]=lerp(Hgt[i],y,t); pos.setY(i,Hgt[i]); } }
+  pos.needsUpdate=true; return patch;
+}
+function restorePatches(list){ const pos=tGeo.attributes.position; for(let j=list.length-1;j>=0;j--){ const pt=list[j]; for(let k=pt.i.length-1;k>=0;k--){ Hgt[pt.i[k]]=pt.v[k]; pos.setY(pt.i[k],pt.v[k]); } } pos.needsUpdate=true; }
 function flattenFor(b){
   const d=BLD[b.type], w=d.size[0], l=d.size[2], c=Math.cos(b.rot), s=Math.sin(b.rot), R0=Math.hypot(w,l)/2+7;
   const c0=clamp(Math.floor((b.x-R0+HALF)/STEP),0,N), c1=clamp(Math.ceil((b.x+R0+HALF)/STEP),0,N);
@@ -1387,6 +1396,7 @@ fetch('station.bin').then(r=>r.ok?r.arrayBuffer():null).then(buf=>{ if(!buf) ret
   if(S) for(const l of S.lifts) if(l.type!=='tbar'&&l.mesh){ world.remove(l.mesh); buildLiftMesh(l); }
 }).catch(()=>{});
 function buildLiftMesh(l){
+  if(l.patches&&l.patches.length){ restorePatches(l.patches); terrainChanged(); } l.patches=[];
   const d=LIFTS[l.type], g=new THREE.Group();
   const ax=l.ax,az=l.az,bx=l.bx,bz=l.bz, L=Math.hypot(bx-ax,bz-az), ux=(bx-ax)/L, uz=(bz-az)/L, px=-uz, pz=ux;
   const n=Math.max(1,Math.ceil(L/d.pylonEvery)), P=[];
@@ -1414,17 +1424,19 @@ function buildLiftMesh(l){
     const sw=big?4.8:tb?1.6:l.type==='chair6'?4.4:3.6, sl=big?6.4:tb?1.8:l.type==='chair6'?5.6:4.8;
     if(tb){ put('col',new THREE.BoxGeometry(1.3,1.2,1.3),p.x-ux*dir*1.6,p.g+.6,p.z-uz*dir*1.6); put('dark',new THREE.BoxGeometry(1.5,.15,1.5),p.x-ux*dir*1.6,p.g+1.28,p.z-uz*dir*1.6);
       put('steel',new THREE.CylinderGeometry(.18,.24,hgt+.3,8),p.x,p.g+hgt/2,p.z); put('dark',new THREE.CylinderGeometry(d.off+.12,d.off+.12,.16,20),p.x,p.y,p.z); continue; }
+    if(l.type==='chair6'&&stationModel6){ // earthworks: a flat platform under the whole station, cut and fill blended into the slope
+      const s6=d.off/3.5, fx=ux*dir, fz=uz*dir, z0=-3.8*s6, z1=19.3*s6, hw=5.2*s6; let sum=0,cnt=0;
+      for(let zz=z0;zz<=z1;zz+=1) for(const w of [-hw,0,hw]){ sum+=H(p.x+fx*zz-fz*w,p.z+fz*zz+fx*w); cnt++; }
+      const base=sum/cnt; l.patches.push(flattenRect(p.x,p.z,fx,fz,z0,z1,hw,base)); terrainChanged();
+      p.g=base; p.y=base+ST6_DROP*s6+.02; p.exit={x:p.x+fx*19.3*s6,z:p.z+fz*19.3*s6,y:p.y}; }
     { // red safety netting curving round the back and sides of the station, open towards the lift line
       const Rn=(big?4.6:l.type==='chair6'?4.2:3.8)*(1+.05*Math.sin(l.id)), fwd=Math.atan2(ux*dir,uz*dir), seg=Math.PI/14;
       for(let a=Math.PI*.42;a<Math.PI*1.58-1e-3;a+=seg){ const a1=a+seg, mx=Math.sin(fwd+a+seg/2)*Rn, mz=Math.cos(fwd+a+seg/2)*Rn, x=p.x+mx, z=p.z+mz, len=2*Rn*Math.sin(seg/2)+.02, gy=H(x,z);
         put('net',new THREE.BoxGeometry(len,.32,.03),x,gy+.16,z,fwd+a+seg/2);
         put('steel',new THREE.CylinderGeometry(.025,.025,.4,4),p.x+Math.sin(fwd+a)*Rn,H(p.x+Math.sin(fwd+a)*Rn,p.z+Math.cos(fwd+a)*Rn)+.2,p.z+Math.cos(fwd+a)*Rn); } }
-    if(l.type==='chair6'&&stationModel6){ // detailed 6-seat station, raised to clear the ground under its whole length, with concrete footings
-      const s6=d.off/3.5, fx=ux*dir, fz=uz*dir, ry=yaw+(top?Math.PI:0), M=stationModel6; let gmax=-1e9;
-      for(const zz of [-3.5,0,3,6,9,12,15,19.4]) gmax=Math.max(gmax,H(p.x+fx*zz*s6,p.z+fz*zz*s6));
-      p.y=Math.max(p.y,gmax+ST6_DROP*s6+.02); const yb=p.y-ST6_DROP*s6;
+    if(l.type==='chair6'&&stationModel6){ // detailed 6-seat station standing on its levelled platform
+      const s6=d.off/3.5, ry=yaw+(top?Math.PI:0), M=stationModel6;
       for(const key of ['col','dark','steel','glass','conc']) put(key,M[key].clone().scale(s6,s6,s6),p.x,p.y,p.z,ry);
-      for(const zz of [.4,11.4]){ const x=p.x+fx*zz*s6, z=p.z+fz*zz*s6, g0=H(x,z); if(yb-g0>.03) put('conc',new THREE.BoxGeometry(.7,yb-g0+.4,.7),x,(yb+g0)/2-.2,z,ry); }
       continue; }
     if(stationModel){ const k=d.off+.08, ry=yaw+(top?Math.PI:0), M=stationModel;
       put('col',M.shell.clone().scale(k,k,k),p.x,p.y,p.z,ry); put('dark',M.deck.clone().scale(k,k,k),p.x,p.y,p.z,ry);
@@ -1445,7 +1457,8 @@ function buildLiftMesh(l){
   if(l.type==='chair6'&&stationModel6){ MAT.col.side=MAT.steel.side=THREE.DoubleSide; for(const k of ['dark','conc']){ MAT[k]=MAT[k].clone(); MAT[k].side=THREE.DoubleSide; } } // thin cladding panels in the station model
   for(const k in parts) if(parts[k].length){ const m=new THREE.Mesh(mergeGeometries(parts[k]),MAT[k]); m.castShadow=k!=='glass'; m.receiveShadow=true; g.add(m); }
   // cables sag between towers
-  const sagged=(side)=>{ const out=[]; for(let i=0;i<P.length;i++){ const a=P[i]; out.push([a.x+px*d.off*side,a.y,a.z+pz*d.off*side]); if(i<P.length-1){ const b=P[i+1], span=Math.hypot(b.x-a.x,b.z-a.z), sag=span*(tb?.008:.013);
+  const CP=[]; P.forEach((q,i)=>{ if(i===P.length-1&&q.exit) CP.push({...q.exit,flat:1}); CP.push(q); if(i===0&&q.exit) CP.push({...q.exit,flat:1}); }); // station exits: cable runs level inside the station
+  const sagged=(side)=>{ const out=[]; for(let i=0;i<CP.length;i++){ const a=CP[i]; out.push([a.x+px*d.off*side,a.y,a.z+pz*d.off*side]); if(i<CP.length-1&&!(i===0&&CP[1].flat)&&!(i===CP.length-2&&a.flat)){ const b=CP[i+1], span=Math.hypot(b.x-a.x,b.z-a.z), sag=span*(tb?.008:.013);
       for(let k=1;k<6;k++){ const t=k/6; out.push([lerp(a.x,b.x,t)+px*d.off*side,lerp(a.y,b.y,t)-sag*4*t*(1-t),lerp(a.z,b.z,t)+pz*d.off*side]); } } } return out.map(([x,y,z])=>new THREE.Vector3(x,y,z)); };
   const up=sagged(1), down=sagged(-1).reverse();
   const cm=new THREE.LineBasicMaterial({color:0x1d2024});
@@ -2528,7 +2541,7 @@ function refreshDayState(){
 }
 function removeObj(o){
   if(o.kind==='building'){ const b=o.o; world.remove(b.mesh); S.buildings.splice(S.buildings.indexOf(b),1); }
-  if(o.kind==='lift'){ const l=o.o; world.remove(l.mesh); S.lifts.splice(S.lifts.indexOf(l),1); if(l.badge){ l.badge.remove(); l.badge=null; } for(const a of [...(l.q||[])]) spawnAgent(a); l.q=[]; }
+  if(o.kind==='lift'){ const l=o.o; world.remove(l.mesh); S.lifts.splice(S.lifts.indexOf(l),1); if(l.patches&&l.patches.length){ restorePatches(l.patches); l.patches=[]; terrainChanged(); } if(l.badge){ l.badge.remove(); l.badge=null; } for(const a of [...(l.q||[])]) spawnAgent(a); l.q=[]; }
   if(o.kind==='piste'){ const p=o.o; world.remove(p.mesh); S.pistes.splice(S.pistes.indexOf(p),1); S.cannons.filter(c=>c.piste===p.id).forEach(c=>c.piste=null); }
   if(o.kind==='cannon'){ const c=o.o; world.remove(c.mesh); S.cannons.splice(S.cannons.indexOf(c),1); }
   if(o.kind==='trail'){ const t=o.o; world.remove(t.mesh); S.trails.splice(S.trails.indexOf(t),1); }
