@@ -578,7 +578,7 @@ function colorTrees(sea){
 }
 // low-poly pine models (trees/*.fbx): three shapes, each with a snowy twin; the cones above are the fallback
 let pines=null, pineSnowy=false;
-const PINE_H=14; // same height as the cone tree, so instance scales carry over
+const PINE_H=9; // ~12–30 m once instance scales apply, in proportion with the chalets
 function loadPineSet(fbx,png){
   return Promise.all([new FBXLoader().loadAsync(fbx),new THREE.TextureLoader().loadAsync(png)]).then(([o,tex])=>{
     tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=4;
