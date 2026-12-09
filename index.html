@@ -1427,7 +1427,11 @@ function buildLiftMesh(l){
     if(pillarModel&&!tb){ // Bartholet pillar: head scaled so its sheave trains sit on this lift's cables, shaft stretched to the ground
       const s=d.off/PIL_GAUGE, M=pillarModel, top=p.y+PIL_CUT*s, bot=p.g-.35, sy=Math.max(.05,(top-bot)/(PIL_CUT-PIL_BASE));
       put('steel',M.hSteel.clone().scale(s,s,s),p.x,p.y,p.z); put('dark',M.hDark.clone().scale(s,s,s),p.x,p.y,p.z); put('steel',M.hLight.clone().scale(s,s,s),p.x,p.y,p.z);
-      const hgt2=top-bot+.1, rb=.62*s, rt=.4*s; put('steel',new THREE.CylinderGeometry(rt,rb,hgt2,18).translate(0,hgt2/2,0),p.x,bot,p.z); put('steel',new THREE.CylinderGeometry(rt*1.25,rt*1.25,.18*s,18),p.x,top,p.z);
+      { // telescoping steel tube: three sections, narrower towards the top, with flange rings at the joints
+        const hgt2=top-bot+.1, R=[.66*s,.55*s,.46*s,.4*s], cuts=[0,.42,.74,1];
+        for(let k=0;k<3;k++){ const y0=bot+hgt2*cuts[k], y1=bot+hgt2*cuts[k+1]; put('steel',new THREE.CylinderGeometry(R[k+1],R[k],y1-y0,20).translate(0,(y1-y0)/2,0),p.x,y0,p.z);
+          if(k<2) put('steel',new THREE.CylinderGeometry(R[k+1]*1.12,R[k+1]*1.12,.08*s+.03,20),p.x,y1,p.z); }
+        put('steel',new THREE.CylinderGeometry(R[3]*1.3,R[3]*1.15,.25*s,20),p.x,top-.12*s,p.z); }
       put('conc',new THREE.BoxGeometry(2.2*s,.6+.4*s,2.2*s),p.x,p.g-.15,p.z);
       continue; }
     put('conc',new THREE.BoxGeometry(r0*4,.6,r0*4),p.x,p.g+.05,p.z);
