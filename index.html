@@ -271,11 +271,11 @@ const REGIONS=[
 const LIFTS={
  tbar:{name:'T-Bar',icon:'🎿',cost:60000,perM:120,cap:900,speed:3.2,minLen:150,maxLen:1400,maxGrade:.65,upkeep:300,op:1000,summer:false,cableH:1.6,pylonEvery:24,color:0x8a8f96,spacing:3,off:.45,
    desc:'Cheap drag lift. Ideal for beginner slopes. Winter only.'},
- chair:{name:'Chairlift',icon:'🚠',cost:200000,perM:180,cap:2000,speed:4.5,minLen:300,maxLen:2800,maxGrade:1,upkeep:700,op:3000,summer:true,cableH:3,pylonEvery:36,color:0x2c6fd6,spacing:3.6,off:.7,
+ chair:{name:'Chairlift',icon:'🚠',cost:200000,perM:180,cap:2000,speed:4.5,minLen:300,maxLen:2800,maxGrade:1,upkeep:700,op:2400,summer:true,cableH:3,pylonEvery:36,color:0x2c6fd6,spacing:3.6,off:.7,
    desc:'4-seat chairlift. Solid capacity; carries hikers and bikers in summer.'},
- chair6:{name:'6-Seat Bubble Chair',icon:'🛋️',cost:420000,perM:260,cap:3200,speed:6,minLen:300,maxLen:3200,maxGrade:1,upkeep:1100,op:4200,summer:true,cableH:3.4,pylonEvery:40,color:0xf39c12,spacing:4.2,off:.85,
+ chair6:{name:'6-Seat Bubble Chair',icon:'🛋️',cost:420000,perM:260,cap:3200,speed:6,minLen:300,maxLen:3200,maxGrade:1,upkeep:1100,op:3400,summer:true,cableH:3.4,pylonEvery:40,color:0xf39c12,spacing:4.2,off:.85,
    desc:'Detachable 6-seat chair with heated seats and weather bubbles. Fast and high-capacity.'},
- gondola:{name:'Gondola',icon:'🚡',cost:600000,perM:350,cap:2800,speed:6,minLen:500,maxLen:4500,maxGrade:1.1,upkeep:1300,op:5000,summer:true,cableH:4.5,pylonEvery:55,color:0xd8402f,spacing:7,off:.9,
+ gondola:{name:'Gondola',icon:'🚡',cost:600000,perM:350,cap:2800,speed:6,minLen:500,maxLen:4500,maxGrade:1.1,upkeep:1300,op:4000,summer:true,cableH:4.5,pylonEvery:55,color:0xd8402f,spacing:7,off:.9,
    desc:'Fast, comfortable and iconic. A crowd-puller in winter and summer.'},
 };
 
@@ -329,8 +329,8 @@ const GOALS=[
 
 const SEG={
  beg:{name:'Beginners',icon:'🟢',like:{green:1,blue:.25,red:0,black:0},need:3,spd:.7},
- int:{name:'Intermediates',icon:'🔵',like:{green:.35,blue:1,red:.6,black:0},need:10,spd:1},
- exp:{name:'Experts',icon:'⚫',like:{green:0,blue:.25,red:.85,black:1},need:6,spd:1.2},
+ int:{name:'Intermediates',icon:'🔵',like:{green:.35,blue:1,red:.6,black:0},need:8,spd:1},
+ exp:{name:'Experts',icon:'⚫',like:{green:0,blue:.25,red:.85,black:1},need:5,spd:1.2},
 };
 const SEG_MIX={beg:.3,int:.45,exp:.25};
 const UPGRADES={tbar:['chair','chair6'],chair:['chair6','gondola'],chair6:['gondola'],gondola:[]};
@@ -1634,7 +1634,7 @@ const ROLES={
 const CREW={tbar:2,chair:3,chair6:4,gondola:5};
 function staffNeed(mode,C){
   C=C||caps(); const km=S.pistes.reduce((a,p)=>a+p.lengthM,0)/1000, v=S.today?.visitors||0, n={};
-  n.lift=mode==='off'?Math.floor(S.lifts.length/4):S.lifts.reduce((a,l)=>a+(mode==='ski'||LIFTS[l.type].summer?CREW[l.type]:0),0);
+  n.lift=mode==='off'?Math.floor(S.lifts.length/4):S.lifts.reduce((a,l)=>a+(mode==='ski'?CREW[l.type]:LIFTS[l.type].summer?Math.ceil(CREW[l.type]/2):0),0);
   const open=S.lifts.some(l=>LIFTS[l.type].summer)||C.beds>0||C.summer>0; // anything for guests outside winter?
   n.patrol=mode==='ski'?Math.ceil(2+km/3+v/700):!open?0:mode==='summer'?Math.ceil(1+v/1500):1;
   n.groom=mode==='ski'?Math.ceil(Math.min(km,C.groomKm)/2.5):0;
@@ -1775,7 +1775,7 @@ function simulateDay(){
     const priceF=clamp(Math.pow(fair/S.ticket,1.5),.15,1.5);
     const base=R.market*repF*calendarFactor(D)*snowF*priceF*rnd*comp;
     const school=C.amen.has('school')?1+.25*SF.cov.instr:1, segD={};
-    for(const k in SEG) segD[k]=base*SEG_MIX[k]*(camp.seg[k]||1)*(ev.seg[k]||1)*(k==='beg'?school:1)*(.08+segA[k]*.62+amenF*.15+gond);
+    for(const k in SEG) segD[k]=base*SEG_MIX[k]*(camp.seg[k]||1)*(ev.seg[k]||1)*(k==='beg'?school:1)*(.05+segA[k]*.72+amenF*.15+gond);
     const demand=Object.values(segD).reduce((a,b)=>a+b,0);
     const passV=(S.passHolders||0)*(D.weekday>=5?.22:.07)*Math.min(1,snowF);
     const dayD=demand*R.dayShare*camp.day*ev.day, ovD=demand*(1-R.dayShare)*camp.ovn*ev.ovn;
@@ -1786,7 +1786,7 @@ function simulateDay(){
     T.day=day; T.guests=guests; T.skiers=T.visitors=day+guests;
     T.seg={}; for(const k in SEG) T.seg[k]=T.skiers*segD[k]/(demand||1);
     T.rev.tickets=(T.skiers-T.pass)*S.ticket;
-    T.exp.lifts=runL.reduce((a,l)=>a+LIFTS[l.type].op,0)*ci; T.exp.pistes=km*350*ci;
+    T.exp.lifts=runL.reduce((a,l)=>a+LIFTS[l.type].op,0)*ci*(.4+.6*Math.min(1,T.skiers/Math.max(1,comfort))); T.exp.pistes=km*250*ci; // fixed part + part that grows with how busy the lifts are
     T.exp.avalanche=S.avyControl&&S.avy>=3&&C.amen.has('safety')?2500*ci:0;
     S.record.ski=Math.max(S.record.ski,T.skiers);
     T.wait=computeQueues(T.seg,runL);
@@ -1809,13 +1809,13 @@ function simulateDay(){
   } else if(summer){
     T.mode='summer';
     const sl=runL.length;
-    const attract=.06+(sl?.2+Math.min(.2,sl*.05):0)+C.summer+amenF*.1+gond;
+    const attract=.06+(sl?.32+Math.min(.2,sl*.05):0)+C.summer+amenF*.1+gond;
     const cal=(D.month===6||D.month===7?1.3:D.month===5?.8:.6)*(D.weekday>=5?1.2:1)*(S.wx.prec>0?.6:1.1);
-    fair=clamp(12+sl*4+gond*80,12,45);
+    fair=clamp(14+sl*8+gond*80,14,45); // hikers expect ~€22 for a first chairlift ride
     const priceF=clamp(Math.pow(fair/S.summerTicket,1.4),.2,1.5);
     const demand=R.market*.55*R.summer*attract*repF*cal*priceF*rnd*comp*camp.summer*ev.summer;
     T.day=Math.min(demand*R.dayShare,C.parking); T.guests=Math.min(demand*(1-R.dayShare)*camp.ovn,C.beds); T.visitors=T.day+T.guests;
-    const riders=sl?T.visitors*.6:0; T.rev.tickets=riders*S.summerTicket; T.exp.lifts=runL.reduce((a,l)=>a+LIFTS[l.type].op*.6,0)*ci;
+    const riders=sl?T.visitors*.6:0; T.rev.tickets=riders*S.summerTicket; T.exp.lifts=runL.reduce((a,l)=>a+LIFTS[l.type].op*.3,0)*ci; // summer: slower, no snow work
     S.record.summer=Math.max(S.record.summer,T.visitors);
     const needed=T.visitors*.7, served=Math.min(needed,C.meals);
     T.sat=.3*clamp(attract*1.6,0,1)+.2*(needed?served/needed:1)+.2*amenF+.3*clamp(fair/S.summerTicket,0,1.2)/1.2;
