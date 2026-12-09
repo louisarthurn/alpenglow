@@ -1710,7 +1710,7 @@ function buildPiste(p){
   const m=new THREE.Mesh(g,pisteMat(DIFF[p.diff].c));
   m.receiveShadow=true; m.renderOrder=2; world.add(m); p.mesh=m;
   { // groomed-edge snow berms: a low ridge each side where the packed piste meets the untouched snow (shown when there is snow)
-    const bp=[], bi=[], prof=[[0,0],[.35,.06],[.75,.04],[1.3,-.3]]; // [outward offset from the piste edge, height above the piste surface] — a low ridge (~0.3 m)
+    const bp=[], bi=[], prof=[[0,0],[.12,.06],[1.6,.06],[3,-.3]]; // [outward offset, height above the piste] — the compacted piste sits ~0.3 m below the fresh snow: steep step, flat untouched snow, gentle fade
     for(const sd of [-1,1]) for(let i=0;i<dn.length;i++){ const [x0,z0]=dn[Math.max(0,i-1)],[x2,z2]=dn[Math.min(dn.length-1,i+1)]; let dx=x2-x0,dz=z2-z0; const L=Math.hypot(dx,dz)||1, nx=-dz/L*sd, nz=dx/L*sd, [x,z]=dn[i];
       const ex=x+nx*W/2, ez=z+nz*W/2, base=Hmesh(ex,ez)+.1;
       prof.forEach(([o,h],k)=>{ const X=ex+nx*o, Z=ez+nz*o, g0=Hmesh(X,Z); bp.push(X,k===3?g0+.04:Math.max(g0+.08,base+h),Z); });
