@@ -1427,7 +1427,8 @@ function buildLiftMesh(l){
     if(pillarModel&&!tb){ // Bartholet pillar: head scaled so its sheave trains sit on this lift's cables, shaft stretched to the ground
       const s=d.off/PIL_GAUGE, M=pillarModel, top=p.y+PIL_CUT*s, bot=p.g-.35, sy=Math.max(.05,(top-bot)/(PIL_CUT-PIL_BASE));
       put('steel',M.hSteel.clone().scale(s,s,s),p.x,p.y,p.z); put('dark',M.hDark.clone().scale(s,s,s),p.x,p.y,p.z); put('steel',M.hLight.clone().scale(s,s,s),p.x,p.y,p.z);
-      put('steel',M.sSteel.clone().translate(0,-PIL_BASE,0).scale(s,sy,s),p.x,bot,p.z); put('conc',M.sConc.clone().translate(0,-PIL_BASE,0).scale(s,s,s),p.x,bot,p.z);
+      const hgt2=top-bot+.1, rb=.62*s, rt=.4*s; put('steel',new THREE.CylinderGeometry(rt,rb,hgt2,18).translate(0,hgt2/2,0),p.x,bot,p.z); put('steel',new THREE.CylinderGeometry(rt*1.25,rt*1.25,.18*s,18),p.x,top,p.z);
+      put('conc',new THREE.BoxGeometry(2.2*s,.6+.4*s,2.2*s),p.x,p.g-.15,p.z);
       continue; }
     put('conc',new THREE.BoxGeometry(r0*4,.6,r0*4),p.x,p.g+.05,p.z);
     put('steel',new THREE.CylinderGeometry(r0*.6,r0,hgt+.2,10),p.x,p.g+hgt/2,p.z);
@@ -1472,11 +1473,17 @@ function buildLiftMesh(l){
     else put('dark',new THREE.BoxGeometry(sw*.8,.08,2.2),p.x+ux*dir*(sl/2+.8),p.g+.08,p.z+uz*dir*(sl/2+.8));
   }
   const MAT={steel:snowCover(new THREE.MeshLambertMaterial({color:0x9aa1a8})),conc:matC(0xb3ab9d),dark:frameMat,col:snowCover(new THREE.MeshLambertMaterial({color:d.color})),glass:cabGlass,net:netMat};
-  if(l.type==='chair6'&&stationModel6){ MAT.col.side=MAT.steel.side=THREE.DoubleSide; for(const k of ['dark','conc']){ MAT[k]=MAT[k].clone(); MAT[k].side=THREE.DoubleSide; } } // thin cladding panels in the station model
+  if((l.type==='chair6'&&stationModel6)||(pillarModel&&!tb)){ MAT.col.side=MAT.steel.side=THREE.DoubleSide; for(const k of ['dark','conc']){ MAT[k]=MAT[k].clone(); MAT[k].side=THREE.DoubleSide; } } // thin panels in the station and pillar models
   for(const k in parts) if(parts[k].length){ const m=new THREE.Mesh(mergeGeometries(parts[k]),MAT[k]); m.castShadow=k!=='glass'; m.receiveShadow=true; g.add(m); }
   // cables sag between towers
-  const CP=[]; P.forEach((q,i)=>{ if(i===P.length-1&&q.exit) CP.push({...q.exit,flat:1}); CP.push(q); if(i===0&&q.exit) CP.push({...q.exit,flat:1}); }); // station exits: cable runs level inside the station
-  const sagged=(side)=>{ const out=[]; for(let i=0;i<CP.length;i++){ const a=CP[i]; out.push([a.x+px*d.off*side,a.y,a.z+pz*d.off*side]); if(i<CP.length-1&&!(i===0&&CP[1].flat)&&!(i===CP.length-2&&a.flat)){ const b=CP[i+1], span=Math.hypot(b.x-a.x,b.z-a.z), sag=span*(tb?.008:.013);
+  // control points: station exits (cable level inside the station) and each pillar's sheave train (cable level over the wheels)
+  const CP=[], trainH=pillarModel&&!tb?3.65*d.off/PIL_GAUGE:0;
+  P.forEach((q,i)=>{ const last=i===P.length-1;
+    if(last&&q.exit) CP.push({...q.exit,g:'e'+i});
+    if(trainH&&i>0&&!last){ CP.push({x:q.x-ux*trainH,y:q.y,z:q.z-uz*trainH,g:i}); CP.push({...q,g:i}); CP.push({x:q.x+ux*trainH,y:q.y,z:q.z+uz*trainH,g:i}); }
+    else CP.push({...q,g:q.exit?'e'+i:undefined});
+    if(i===0&&q.exit) CP.push({...q.exit,g:'e'+i}); });
+  const sagged=(side)=>{ const out=[]; for(let i=0;i<CP.length;i++){ const a=CP[i]; out.push([a.x+px*d.off*side,a.y,a.z+pz*d.off*side]); if(i<CP.length-1&&!(a.g!==undefined&&a.g===CP[i+1].g)){ const b=CP[i+1], span=Math.hypot(b.x-a.x,b.z-a.z), sag=span*(tb?.008:.013);
       for(let k=1;k<6;k++){ const t=k/6; out.push([lerp(a.x,b.x,t)+px*d.off*side,lerp(a.y,b.y,t)-sag*4*t*(1-t),lerp(a.z,b.z,t)+pz*d.off*side]); } } } return out.map(([x,y,z])=>new THREE.Vector3(x,y,z)); };
   const up=sagged(1), down=sagged(-1).reverse();
   const cm=new THREE.LineBasicMaterial({color:0x1d2024});
