@@ -1398,7 +1398,7 @@ fetch('pillar.bin').then(r=>r.ok?r.arrayBuffer():null).then(buf=>{ if(!buf) retu
   pillarModel={hSteel:part(0),hDark:part(1),hLight:part(2),sSteel:part(4),sConc:part(5)};
   if(S) for(const l of S.lifts) if(l.type!=='tbar'&&l.mesh){ world.remove(l.mesh); buildLiftMesh(l); }
 }).catch(()=>{});
-const PIL_GAUGE=2.98, PIL_CUT=-3.16, PIL_BASE=-30.16; // half-gauge (m), shaft top and bottom relative to the cable (m)
+const PIL_GAUGE=2.98, PIL_CUT=-3.16, PIL_BASE=-30.16, PIL_HUB=-.5, PIL_COLZ=-.254; // hub underside and column offset along the line (m) // half-gauge (m), shaft top and bottom relative to the cable (m)
 fetch('station.bin').then(r=>r.ok?r.arrayBuffer():null).then(buf=>{ if(!buf) return;
   const [nv,nf]=new Uint32Array(buf,0,2), P=new Int16Array(buf,8,nv*3), I=new Uint16Array(buf,8+nv*6,nf*3), C=new Uint8Array(buf,8+nv*6+nf*6,nv);
   const parts=[0,1,2].map(cls=>{ const map=new Int32Array(nv).fill(-1), pos=[], idx=[];
@@ -1425,14 +1425,14 @@ function buildLiftMesh(l){
   // towers: tapered tube on a concrete footing, crossarm, sheave trains on both cables, ladder
   for(let i=1;i<n;i++){ const p=P[i], hgt=p.y-p.g, r0=big?.34:tb?.16:.26;
     if(pillarModel&&!tb){ // Bartholet pillar: head scaled so its sheave trains sit on this lift's cables, shaft stretched to the ground
-      const s=d.off/PIL_GAUGE, M=pillarModel, top=p.y+PIL_CUT*s, bot=p.g-.35, sy=Math.max(.05,(top-bot)/(PIL_CUT-PIL_BASE));
+      const s=d.off/PIL_GAUGE, M=pillarModel, top=p.y+PIL_HUB*s, bot=p.g-.35, sx=p.x+ux*PIL_COLZ*s, sz=p.z+uz*PIL_COLZ*s; // shaft runs right up to the hub
       put('steel',M.hSteel.clone().scale(s,s,s),p.x,p.y,p.z); put('dark',M.hDark.clone().scale(s,s,s),p.x,p.y,p.z); put('steel',M.hLight.clone().scale(s,s,s),p.x,p.y,p.z);
       { // telescoping steel tube: three sections, narrower towards the top, with flange rings at the joints
         const hgt2=top-bot+.1, R=[.66*s,.55*s,.46*s,.4*s], cuts=[0,.42,.74,1];
-        for(let k=0;k<3;k++){ const y0=bot+hgt2*cuts[k], y1=bot+hgt2*cuts[k+1]; put('steel',new THREE.CylinderGeometry(R[k+1],R[k],y1-y0,20).translate(0,(y1-y0)/2,0),p.x,y0,p.z);
-          if(k<2) put('steel',new THREE.CylinderGeometry(R[k+1]*1.12,R[k+1]*1.12,.08*s+.03,20),p.x,y1,p.z); }
-        put('steel',new THREE.CylinderGeometry(R[3]*1.3,R[3]*1.15,.25*s,20),p.x,top-.12*s,p.z); }
-      put('conc',new THREE.BoxGeometry(2.2*s,.6+.4*s,2.2*s),p.x,p.g-.15,p.z);
+        for(let k=0;k<3;k++){ const y0=bot+hgt2*cuts[k], y1=bot+hgt2*cuts[k+1]; put('steel',new THREE.CylinderGeometry(R[k+1],R[k],y1-y0,20).translate(0,(y1-y0)/2,0),sx,y0,sz);
+          if(k<2) put('steel',new THREE.CylinderGeometry(R[k+1]*1.12,R[k+1]*1.12,.08*s+.03,20),sx,y1,sz); }
+        put('steel',new THREE.CylinderGeometry(R[3]*1.35,R[3]*1.1,.3*s,20),sx,top-.15*s,sz); }
+      put('conc',new THREE.BoxGeometry(2.2*s,.6+.4*s,2.2*s),sx,p.g-.15,sz);
       continue; }
     put('conc',new THREE.BoxGeometry(r0*4,.6,r0*4),p.x,p.g+.05,p.z);
     put('steel',new THREE.CylinderGeometry(r0*.6,r0,hgt+.2,10),p.x,p.g+hgt/2,p.z);
