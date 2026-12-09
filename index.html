@@ -417,6 +417,10 @@ vec3 photoDetail(vec3 wp,vec3 n,float dist,float snowy,float steep){
   // snow: brightness only, very gently and only close up
   float sl=dot(tnt(tSnow,wp.xz,7.0,0.9),vec3(0.333))/0.382;
   vec3 snow=vec3(clamp(mix(1.0,sl,0.18*nearF),0.92,1.05));
+  // far away: the same photos at kilometre scale give the slopes patchy, natural variation instead of flat colour
+  float farW=smoothstep(120.0,900.0,dist)*(1.0-smoothstep(3500.0,9000.0,dist));
+  meadow*=mix(vec3(1.0),ratio(tnt(tMeadow,wp.xz+311.0,230.0,0.4),AV_M)*0.6+ratio(tnt(tGround,wp.xz,95.0,2.6),AV_G)*0.4,0.6*farW);
+  rock*=mix(vec3(1.0),ratio(tnt(tRock,wp.xz,110.0,2.0),AV_R),0.6*farW);
   vec3 d=mix(meadow,rock,steep);
   return mix(d,snow,snowy);
 }
@@ -833,18 +837,20 @@ const countTrees=test=>trees.reduce((a,t)=>a+(t.alive&&test(t.x,t.z)?1:0),0);
 // colors
 const lc=hex=>{const c=new THREE.Color(hex);return [c.r,c.g,c.b];};
 const C_ROCK=lc(0x6b645d), C_SCREE=lc(0x8f8a83), C_SNOW=lc(0xf3f7fc), C_ICE=lc(0xd7e4ee);
-const GRASS={winter:lc(0x716c52),spring:lc(0x5f8a40),summer:lc(0x4c7d33),autumn:lc(0x7f7444)};
+const GRASS={winter:lc(0x716c52),spring:lc(0x5e7d3e),summer:lc(0x527236),autumn:lc(0x7a6f45)};
+const GRASS_HI={winter:lc(0x6e6853),spring:lc(0x6b7046),summer:lc(0x6c6c44),autumn:lc(0x806a46)}, GRASS_DRY={winter:lc(0x77705a),spring:lc(0x75784a),summer:lc(0x7b7a4c),autumn:lc(0x8a7650)};
 const SKY={winter:[0x3d78c2,0xd8e6f2],spring:[0x3f7fc4,0xd2e3f0],summer:[0x2f6fc9,0xc9dcee],autumn:[0x5a86b8,0xdcd6c6]};
 const C_FOREST=lc(0x2e4a25);
 function seasonOf(m){ return [11,0,1,2].includes(m)?'winter':[3,4].includes(m)?'spring':[5,6,7].includes(m)?'summer':'autumn'; }
 function updateVisuals(){
   const D=S?dateOf(S.day):{month:1};
-  const sea=seasonOf(D.month), g=GRASS[sea];
+  const sea=seasonOf(D.month), gLo=GRASS[sea], gHi=GRASS_HI[sea], gDry=GRASS_DRY[sea], g=[0,0,0];
   const snowFn=S?snowAt:(alt=>alt>1450?(alt-1450)/4:0);
   const paint=(arr,n,alt,ny,noise,forest)=>{
     for(let i=0;i<n;i++){
       const a=alt[i], steep=1-ny[i], nz=noise[i];
       const rk=smooth(.13,.3,steep), hi=smooth(2350,2750,a);
+      { const up=smooth(1350,2250,a), dry=smooth(.42,.25,forest[i])*.6; for(let c=0;c<3;c++) g[c]=lerp(lerp(gLo[c],gHi[c],up),gDry[c],dry*(1-up*.5)); }
       const fo=forest[i]>.47&&a<TREELINE+60?smooth(.47,.55,forest[i])*(1-rk)*(1-smooth(TREELINE-150,TREELINE+60,a))*.75:0;
       let r=lerp(lerp(g[0],C_FOREST[0],fo),C_ROCK[0],rk), gg=lerp(lerp(g[1],C_FOREST[1],fo),C_ROCK[1],rk), b=lerp(lerp(g[2],C_FOREST[2],fo),C_ROCK[2],rk);
       r=lerp(r,C_SCREE[0],hi*(1-rk)); gg=lerp(gg,C_SCREE[1],hi*(1-rk)); b=lerp(b,C_SCREE[2],hi*(1-rk));
