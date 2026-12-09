@@ -1635,7 +1635,8 @@ const CREW={tbar:2,chair:3,chair6:4,gondola:5};
 function staffNeed(mode,C){
   C=C||caps(); const km=S.pistes.reduce((a,p)=>a+p.lengthM,0)/1000, v=S.today?.visitors||0, n={};
   n.lift=mode==='off'?Math.floor(S.lifts.length/4):S.lifts.reduce((a,l)=>a+(mode==='ski'||LIFTS[l.type].summer?CREW[l.type]:0),0);
-  n.patrol=mode==='ski'?Math.ceil(2+km/3+v/700):mode==='summer'?Math.ceil(1+v/1500):1;
+  const open=S.lifts.some(l=>LIFTS[l.type].summer)||C.beds>0||C.summer>0; // anything for guests outside winter?
+  n.patrol=mode==='ski'?Math.ceil(2+km/3+v/700):!open?0:mode==='summer'?Math.ceil(1+v/1500):1;
   n.groom=mode==='ski'?Math.ceil(Math.min(km,C.groomKm)/2.5):0;
   n.instr=mode==='ski'?S.buildings.filter(b=>b.type==='school').length*9:0;
   n.host=Math.ceil((C.beds/25+C.meals/55+C.services.reduce((a,x)=>a+x.cap,0)/300)*(mode==='ski'?1:mode==='summer'?.55:.12));
@@ -1765,7 +1766,7 @@ function simulateDay(){
   let fair=0;
   if(ski&&openP.length&&runL.length){
     T.mode='ski';
-    const segA={}; for(const k in SEG){ const sk=openP.reduce((a,p)=>a+p.lengthM/1000*SEG[k].like[p.diff],0); segA[k]=Math.min(1,sk/SEG[k].need); }
+    const segA={}; for(const k in SEG){ const sk=openP.reduce((a,p)=>a+p.lengthM/1000*SEG[k].like[p.diff],0); segA[k]=Math.min(1,Math.pow(sk/SEG[k].need,.82)); } // diminishing returns: the first km count most
     const avgDepth=openP.reduce((a,p)=>a+p.depth*p.lengthM,0)/(km*1000);
     let snowF=avgDepth<50?.75:avgDepth<100?.95:1.08;
     if(S.wx.freshTop>=15){ snowF*=1.25; if(Math.random()<.5) addMsg(`🌨️ Powder day! ${Math.round(S.wx.freshTop)} cm of fresh snow up top.`,'good'); }
@@ -1845,7 +1846,7 @@ function simulateDay(){
   // quiet season: facilities are mothballed when nothing runs and hardly anyone comes; lighter upkeep outside winter generally
   if(T.mode!=='ski') T.exp.upkeep*=(!runL.length&&T.visitors<60)?.55:.85;
   // start-up grant from the tourism board for the first year of a career
-  if(S.day<365&&!S.scenario) T.rev.grant=500;
+  if(S.day<365&&!S.scenario) T.rev.grant=400;
   const rev=Object.values(T.rev).reduce((a,b)=>a+b,0), exp=Object.values(T.exp).reduce((a,b)=>a+b,0);
   T.revTotal=rev; T.expTotal=exp; S.money+=rev-exp; S.today=T;
   for(const st of [S.season,S.year]){ st.visitors+=T.visitors; st.skiers+=T.skiers; st.rev+=rev; st.exp+=exp; st.peak=Math.max(st.peak,T.visitors); st.days++; }
@@ -2840,7 +2841,7 @@ function startCareer(x,z){
   addBuilding('hall',x,z,0,H(x,z)); clearTrees((a,c)=>Math.hypot(a-x,c-z)<12); genVillage();
   addMsg(`🏛️ You founded your village at ${fint(S.villageAlt)} m in ${R.name}. Welcome, director!`,'good');
   addMsg('🍂 It is autumn. You have until December to build a lift, pistes and somewhere for guests to park or sleep.');
-  if(!sc) addMsg('🤝 The tourism board will pay you a start-up grant of €500 a day for your first year. Outside winter, unused facilities are mothballed at reduced upkeep.','good');
+  if(!sc) addMsg('🤝 The tourism board will pay you a start-up grant of €400 a day for your first year. Outside winter, unused facilities are mothballed at reduced upkeep.','good');
   enterGame(); if(sc){ addMsg(`🎯 Scenario: ${sc.name}. Goal: ${sc.goal} within ${sc.years} years.`,'good'); openModal(`<h2>${sc.icon} ${sc.name}</h2><p>${sc.desc}</p><p><b>Goal:</b> ${sc.goal} by the end of year ${sc.years}.</p><p style="color:var(--muted)">Track your progress in the Goals tab.</p><div style="text-align:right"><button class="primary" id="mClose">Let's go</button></div>`); $('#mClose').onclick=closeModal; } else helpModal(); saveGame(true);
 }
 function enterGame(){
