@@ -708,7 +708,8 @@ const pGog=partMesh(mergeGeometries([new THREE.CylinderGeometry(.42,.42,.19,14,1
 const pSki=partMesh(mergeGeometries([pbox(.2,.06,3.1,-.26,.03,.2),pbox(.2,.06,3.1,.26,.03,.2),pbox(.2,.06,.5,-.26,.16,1.9,-.45),pbox(.2,.06,.5,.26,.16,1.9,-.45),
   new THREE.CylinderGeometry(.035,.035,1.75,4).rotateX(-.42).translate(-.78,.82,.3),new THREE.CylinderGeometry(.035,.035,1.75,4).rotateX(-.42).translate(.78,.82,.3),
   new THREE.CylinderGeometry(.14,.14,.03,8).translate(-.78,.1,-.03),new THREE.CylinderGeometry(.14,.14,.03,8).translate(.78,.1,-.03)]));
-const PEOPLE=[pJacket,pPants,pHead,pHat], ALLP=[...PEOPLE,pSki,pGog]; const GOGS=[0xff8a3d,0x3fa9f5,0xc9d3dc,0xffd23f,0xb04de0];
+const pSit=partMesh(mergeGeometries([cap(.2,.5,-.24,1.2,.42,Math.PI/2),cap(.2,.5,.24,1.2,.42,Math.PI/2),cap(.18,.46,-.24,.82,.95),cap(.18,.46,.24,.82,.95),pbox(.36,.3,.62,-.24,.42,1.12),pbox(.36,.3,.62,.24,.42,1.12)])); // seated legs
+const PEOPLE=[pJacket,pPants,pHead,pHat], ALLP=[...PEOPLE,pSki,pGog,pSit]; const GOGS=[0xff8a3d,0x3fa9f5,0xc9d3dc,0xffd23f,0xb04de0];
 const agentMesh={set count(v){ for(const m of ALLP) m.count=v; }};
 const PANTS=[0x1f2933,0x2d3a4a,0x3b2f2f,0x203a2c,0x4a4a4a,0x1b2a4a], SKIN=[0xf1c27d,0xe0ac69,0xc68642,0x8d5524,0xffdbac], HATS=[0xffffff,0xe53935,0x212121,0xfdd835,0x1e88e5,0xff7043], SKIS=[0xe53935,0x212121,0x1e88e5,0xfdd835,0xffffff];
 const JACKETS=[0xe53935,0x1e88e5,0xfdd835,0x43a047,0x8e24aa,0xfb8c00,0x00acc1,0xffffff,0x212121,0xd81b60];
@@ -2005,7 +2006,7 @@ function setAgentMode(mode,count){
   if(agents.length>count){ for(const a of agents.slice(count)) leaveQueue(a); agents.length=count; }
   agentMesh.count=agents.length;
   const col=new THREE.Color(), J=mode==='summer'?HIKERS:JACKETS;
-  agents.forEach((a,i)=>{ pJacket.setColorAt(i,col.setHex(J[(i*7+3)%J.length])); pPants.setColorAt(i,col.setHex(mode==='summer'&&i%3===0?0x6d5a3a:PANTS[(i*5)%PANTS.length]));
+  agents.forEach((a,i)=>{ pJacket.setColorAt(i,col.setHex(J[(i*7+3)%J.length])); pPants.setColorAt(i,col.setHex(mode==='summer'&&i%3===0?0x6d5a3a:PANTS[(i*5)%PANTS.length])); pSit.setColorAt(i,col);
     pHead.setColorAt(i,col.setHex(SKIN[(i*3)%SKIN.length])); pHat.setColorAt(i,col.setHex(mode==='summer'?(i%2?0x8d6e4a:0x3e5c3a):HATS[(i*11)%HATS.length])); pSki.setColorAt(i,col.setHex(SKIS[(i*13)%SKIS.length])); pGog.setColorAt(i,col.setHex(GOGS[(i*3)%GOGS.length])); });
   for(const m of ALLP) if(m.instanceColor) m.instanceColor.needsUpdate=true;
 }
@@ -2032,7 +2033,7 @@ function walkTo(a,x,z,after){ if(a.state!=='walk'){ const p=agentPos(a); a.x=p.x
 function agentPos(a){ return {x:a.x,z:a.z}; }
 function arriveTop(a){
   const l=a.lift; a.x=l.bx; a.z=l.bz; a.rides=(a.rides||0)+1;
-  if(agentMode==='ski'){ const opts=l.fromTop.filter(p=>canSki(a,p)); if(opts.length){ const p=wpick(opts,p=>SEG[a.skill||'int'].like[p.diff]); walkTo(a,p.pts[0][0],p.pts[0][1],{state:'ski',piste:p}); return; } a.state='down'; a.s=0; return; }
+  if(agentMode==='ski'){ const opts=l.fromTop.filter(p=>canSki(a,p)); if(opts.length){ const p=wpick(opts,p=>SEG[a.skill||'int'].like[p.diff]); walkTo(a,p.pts[0][0],p.pts[0][1],{state:'ski',piste:p}); return; } a.state='down'; a.s=0; if(!boardChair(l,a,true)) a.k=undefined; return; }
   a.state='hike'; a.timer=8+Math.random()*20; wanderTarget(a,l.bx,l.bz,45);
 }
 function arriveBottom(a){
@@ -2044,6 +2045,25 @@ function arriveBottom(a){
   if(best&&bd<500){ walkTo(a,best.ax,best.az,{state:'lift',lift:best}); return; }
   walkTo(a,S.village.x,S.village.z,{state:'wander'});
 }
+// riders board a real chair (the one that just left the station), take a free seat and travel with it
+const SEATS={tbar:2,chair:4,chair6:6,gondola:8};
+const chairS=(l,k)=>((l.phase+k*l.spacing)%l.loop.total+l.loop.total)%l.loop.total;
+function boardChair(l,a,atTop){
+  const base=atTop?l.up.total:0; let best=-1,bd=1e9;
+  for(let k=0;k<l.nCar;k++){ let d=chairS(l,k)-base; if(d<0) d+=l.loop.total; if(d<bd){ bd=d; best=k; } }
+  if(best<0||bd>l.spacing*1.5) return false; l.seats=l.seats||{}; const used=l.seats[best]||(l.seats[best]=[]);
+  if(used.length>=SEATS[l.type]) return false; let seat=0; while(used.includes(seat)) seat++; used.push(seat); a.k=best; a.seat=seat; a.chairLift=l; return true;
+}
+function attachNearest(l,a,s){ // riders spawned mid-ride take a free seat on the nearest chair
+  l.seats=l.seats||{}; let best=-1,bd=1e9; for(let k=0;k<l.nCar;k++){ const u=l.seats[k]||[]; if(u.length>=SEATS[l.type]) continue; let d=Math.abs(chairS(l,k)-s); d=Math.min(d,l.loop.total-d); if(d<bd){ bd=d; best=k; } }
+  if(best<0) return false; const used=l.seats[best]||(l.seats[best]=[]); let seat=0; while(used.includes(seat)) seat++; used.push(seat); a.k=best; a.seat=seat; a.chairLift=l; return true; }
+function leaveChair(a){ const l=a.chairLift, u=l&&l.seats&&l.seats[a.k]; if(u){ const i=u.indexOf(a.seat); if(i>=0) u.splice(i,1); } a.k=undefined; a.chairLift=null; }
+function seatPos(l,a,s,yaw,out){ // world position of seat a.seat on the chair at loop distance s
+  samplePath(l.loop,s,tmpV); const n=SEATS[l.type], model=l.type==='chair'&&carrierModels.chair;
+  const sp=l.type==='tbar'?.24:l.type==='chair6'?.25:model?.215:.255, base=model?.047:0, fwd=l.type==='tbar'?0:model?.08:.07;
+  const lat=base+(a.seat-(n-1)/2)*sp, cx=Math.cos(yaw), sx=Math.sin(yaw);
+  out.x=tmpV.x+cx*lat+sx*fwd; out.z=tmpV.z-sx*lat+cx*fwd; out.y=l.type==='tbar'?H(out.x,out.z)+.05:tmpV.y-1.25; return out; }
+const seatV={x:0,y:0,z:0}, skiM=new THREE.Matrix4(), skiOff=new THREE.Matrix4().makeTranslation(0,.3,.85); // skis hang under the seated rider's boots
 function updateAgents(dt){
   if(!S) return;
   for(const l of S.lifts) l.qNext=(l.qNext||0)-dt;
@@ -2051,15 +2071,22 @@ function updateAgents(dt){
     const a=agents[i]; let x,y,z,yaw=null,roll=0,hide=false;
     if((a.lift&&!S.lifts.includes(a.lift)&&['lift','down','hike','queue'].includes(a.state))||(a.state==='ski'&&!S.pistes.includes(a.piste))) spawnAgent(a);
     switch(a.state){
-      case 'lift': { const l=a.lift; if(l.running) a.s+=LIFTS[l.type].speed*2*dt; if(a.s>=l.up.total){ arriveTop(a); x=a.x;z=a.z;y=H(x,z)+.05; break; }
-        samplePath(l.up,a.s,tmpV); x=tmpV.x; z=tmpV.z; y=l.type==='tbar'?H(x,z)+.05:tmpV.y-1.22; yaw=l.yaw; if(l.type==='gondola') hide=true; break; }
+      case 'lift': { const l=a.lift;
+        if((a.k===undefined||a.chairLift!==l)&&a.s<l.up.total-2&&attachNearest(l,a,a.s)) a.s=chairS(l,a.k);
+        if(a.k!==undefined&&a.chairLift===l){ const sc=chairS(l,a.k); if(sc>=l.up.total||sc<a.s-1){ leaveChair(a); arriveTop(a); x=a.x;z=a.z;y=H(x,z)+.05; break; }
+          a.s=sc; yaw=l.yaw; seatPos(l,a,sc,yaw,seatV); x=seatV.x; y=seatV.y; z=seatV.z; a.seated=l.type!=='tbar'; if(l.type==='gondola') hide=true; break; }
+        if(l.running) a.s+=LIFTS[l.type].speed*2*dt; if(a.s>=l.up.total){ arriveTop(a); x=a.x;z=a.z;y=H(x,z)+.05; break; }
+        samplePath(l.up,a.s,tmpV); x=tmpV.x; z=tmpV.z; y=l.type==='tbar'?H(x,z)+.05:tmpV.y-1.25; yaw=l.yaw; a.seated=l.type!=='tbar'; if(l.type==='gondola') hide=true; break; }
       case 'down': { const l=a.lift; if(l.type==='tbar'||!LIFTS[l.type].summer&&!l.running){ walkTo(a,l.ax,l.az,{state:'wander'}); x=a.x;z=a.z;y=H(x,z)+.05; break; }
-        if(l.running) a.s+=LIFTS[l.type].speed*2*dt;
+        if((a.k===undefined||a.chairLift!==l)&&a.s<l.down.total-2) attachNearest(l,a,l.up.total+a.s);
+        if(a.k!==undefined&&a.chairLift===l){ const sc=chairS(l,a.k);
+          if(sc<l.up.total){ leaveChair(a); a.s=l.down.total; } else { a.s=sc-l.up.total; yaw=l.yaw+Math.PI; seatPos(l,a,sc,yaw,seatV); x=seatV.x; y=seatV.y; z=seatV.z; a.seated=true; if(l.type==='gondola') hide=true; break; } }
+        else if(l.running) a.s+=LIFTS[l.type].speed*2*dt;
         if(a.s>=l.down.total){ a.x=l.ax; a.z=l.az; if(Math.random()<.5){ a.state='lift'; a.s=0; } else walkTo(a,S.village.x+(Math.random()-.5)*80,S.village.z+(Math.random()-.5)*80,{state:'wander'}); x=a.x;z=a.z;y=H(x,z)+.05; break; }
-        samplePath(l.down,a.s,tmpV); x=tmpV.x; z=tmpV.z; y=tmpV.y-1.22; yaw=l.yaw+Math.PI; if(l.type==='gondola') hide=true; break; }
+        samplePath(l.down,a.s,tmpV); x=tmpV.x; z=tmpV.z; y=tmpV.y-1.25; yaw=l.yaw+Math.PI; a.seated=true; if(l.type==='gondola') hide=true; break; }
       case 'queue': { const l=a.lift; if(!l.running){ spawnAgent(a); x=a.x;z=a.z;y=H(x,z)+.05; break; }
         if(!l.q.includes(a)) l.q.push(a); a.qt-=dt; let qi=l.q.indexOf(a);
-        if(a.qt<=0&&qi<=1&&l.qNext<=0){ l.q.splice(qi,1); l.qNext=.35; a.state='lift'; a.s=0; x=l.ax; z=l.az; y=H(x,z)+.05; yaw=l.yaw; break; }
+        if(a.qt<=0&&qi<=1&&l.qNext<=0&&boardChair(l,a,false)){ l.q.splice(qi,1); l.qNext=.12; a.state='lift'; a.s=0; x=l.ax; z=l.az; y=H(x,z)+.05; yaw=l.yaw; break; }
         const LL=Math.hypot(l.bx-l.ax,l.bz-l.az)||1, ux=(l.bx-l.ax)/LL, uz=(l.bz-l.az)/LL, back=1.6+Math.floor(qi/2)*.55, side=((qi%2)-.5)*.7;
         x=l.ax-ux*back-uz*side; z=l.az-uz*back+ux*side; y=H(x,z)+.05; yaw=l.yaw; a.x=x; a.z=z; break; }
       case 'ski': { const p=a.piste; const prev=a.s; a.s+=DIFF[p.diff].s*a.spd*(SEG[a.skill||'int'].spd)*dt*1.6;
@@ -2080,7 +2107,7 @@ function updateAgents(dt){
         else { a.x+=dx/d*st; a.z+=dz/d*st; } x=a.x;z=a.z;y=H(x,z)+.05; break; }
       case 'hike': { a.timer-=dt; const dx=a.tx-a.x,dz=a.tz-a.z,d=Math.hypot(dx,dz);
         if(d<1){ wanderTarget(a,a.lift.bx,a.lift.bz,45); } else { a.x+=dx/d*3*dt; a.z+=dz/d*3*dt; }
-        if(a.timer<=0){ a.state='down'; a.s=0; } x=a.x;z=a.z;y=H(x,z)+.05; break; }
+        if(a.timer<=0){ a.state='down'; a.s=0; if(!boardChair(a.lift,a,true)) a.k=undefined; } x=a.x;z=a.z;y=H(x,z)+.05; break; }
       default: { // wander
         if(a.wait>0) a.wait-=dt; else { const dx=a.tx-a.x,dz=a.tz-a.z,d=Math.hypot(dx,dz); if(d<1) wanderTarget(a); else { a.x+=dx/d*2.6*dt; a.z+=dz/d*2.6*dt; } }
         x=a.x;z=a.z;y=H(x,z)+.05; }
@@ -2089,9 +2116,12 @@ function updateAgents(dt){
     if(a.state!=='ski'&&a.state!=='xc'&&a.state!=='wander'&&a.state!=='walk'&&a.state!=='hike'&&a.state!=='queue'){ a.x=x; a.z=z; }
     if(yaw===null){ const dx=x-(a.px??x), dz=z-(a.pz??z); if(dx*dx+dz*dz>1e-5) a.yaw=Math.atan2(dx,dz); yaw=a.yaw||0; } else a.yaw=yaw;
     a.px=x; a.pz=z; a.y=y; a.hide=hide;
+    const seated=!hide&&(a.state==='lift'||a.state==='down')&&a.seated; if(a.state!=='lift'&&a.state!=='down') a.seated=false;
     dummy.position.set(x,y,z); dummy.rotation.set(0,yaw,roll,'YXZ'); dummy.scale.setScalar(hide?0:PS); if(!hide&&a.state==='ski') dummy.scale.y=PS*(1-(a.crouch||0)); dummy.updateMatrix();
-    for(const m of PEOPLE) m.setMatrixAt(i,dummy.matrix);
-    const geared=!hide&&agentMode==='ski'&&a.state!=='wander'; pSki.setMatrixAt(i,geared?dummy.matrix:ZERO_M); pGog.setMatrixAt(i,!hide&&agentMode==='ski'?dummy.matrix:ZERO_M);
+    for(const m of PEOPLE) m.setMatrixAt(i,dummy.matrix); if(seated) pPants.setMatrixAt(i,ZERO_M); pSit.setMatrixAt(i,seated?dummy.matrix:ZERO_M);
+    const geared=!hide&&agentMode==='ski'&&a.state!=='wander';
+    if(geared&&seated){ skiM.copy(dummy.matrix).multiply(skiOff); pSki.setMatrixAt(i,skiM); } else pSki.setMatrixAt(i,geared?dummy.matrix:ZERO_M);
+    pGog.setMatrixAt(i,!hide&&agentMode==='ski'?dummy.matrix:ZERO_M);
   }
   for(const m of ALLP) m.instanceMatrix.needsUpdate=true;
 }
