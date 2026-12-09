@@ -277,7 +277,7 @@ const LIFTS={
    desc:'Cheap drag lift. Ideal for beginner slopes. Winter only.'},
  chair:{name:'Chairlift',icon:'🚠',cost:200000,perM:180,cap:2000,speed:4.5,minLen:300,maxLen:2800,maxGrade:1,upkeep:700,op:2400,summer:true,cableH:3,pylonEvery:36,color:0x2c6fd6,spacing:3.6,off:.7,
    desc:'4-seat chairlift. Solid capacity; carries hikers and bikers in summer.'},
- chair6:{name:'6-Seat Bubble Chair',icon:'🛋️',cost:420000,perM:260,cap:3200,speed:6,minLen:300,maxLen:3200,maxGrade:1,upkeep:1100,op:3400,summer:true,cableH:3.4,pylonEvery:40,color:0xf39c12,spacing:4.2,off:.85,
+ chair6:{name:'6-Seat Bubble Chair',icon:'🛋️',cost:420000,perM:260,cap:3200,speed:6,minLen:300,maxLen:3200,maxGrade:1,upkeep:1100,op:3400,summer:true,cableH:3.4,pylonEvery:40,color:0xf39c12,spacing:4.6,off:1.45,
    desc:'Detachable 6-seat chair with heated seats and weather bubbles. Fast and high-capacity.'},
  gondola:{name:'Gondola',icon:'🚡',cost:600000,perM:350,cap:2800,speed:6,minLen:500,maxLen:4500,maxGrade:1.1,upkeep:1300,op:4000,summer:true,cableH:4.5,pylonEvery:55,color:0xd8402f,spacing:7,off:.9,
    desc:'Fast, comfortable and iconic. A crowd-puller in winter and summer.'},
@@ -1325,6 +1325,7 @@ function loadCarrier(url,type,names){
 }
 loadCarrier('gondola.bin','gondola',['body','frame','glass']);
 loadCarrier('chair.bin','chair',['body','frame']);
+loadCarrier('chair6.bin','chair6',['body','frame','glass','steel']);
 function carrierGeo(type){
   // returns {body, frame, glass?}: body takes the lift colour, frame is dark metal, glass is a tinted bubble/window
   if(carrierGeos[type]) return carrierGeos[type];
@@ -1340,7 +1341,7 @@ function carrierGeo(type){
   const out={}; for(const k in G) out[k]=mergeGeometries(G[k].map(g=>g.index?g.toNonIndexed():g).map(g=>{ if(g.attributes.uv) g.deleteAttribute('uv'); return g; }));
   return carrierGeos[type]=out;
 }
-const netMat=new THREE.MeshLambertMaterial({color:0xe2502b,side:THREE.DoubleSide}), frameMat=new THREE.MeshLambertMaterial({color:0x2c3036}), frameMat2=new THREE.MeshLambertMaterial({color:0x2c3036,side:THREE.DoubleSide}), cabGlass=new THREE.MeshLambertMaterial({color:0x223548,transparent:true,opacity:.82}), gondGlass=new THREE.MeshPhongMaterial({color:0x34495e,specular:0x99aabb,shininess:60,transparent:true,opacity:.78}), bubbleMat=new THREE.MeshLambertMaterial({color:0xff9a3c,transparent:true,opacity:.45,side:THREE.DoubleSide,depthWrite:false});
+const netMat=new THREE.MeshLambertMaterial({color:0xe2502b,side:THREE.DoubleSide}), steelMat2=new THREE.MeshLambertMaterial({color:0xb9bfc6,side:THREE.DoubleSide}), frameMat=new THREE.MeshLambertMaterial({color:0x2c3036}), frameMat2=new THREE.MeshLambertMaterial({color:0x2c3036,side:THREE.DoubleSide}), cabGlass=new THREE.MeshLambertMaterial({color:0x223548,transparent:true,opacity:.82}), gondGlass=new THREE.MeshPhongMaterial({color:0x34495e,specular:0x99aabb,shininess:60,transparent:true,opacity:.78}), bubbleMat=new THREE.MeshLambertMaterial({color:0xff9a3c,transparent:true,opacity:.45,side:THREE.DoubleSide,depthWrite:false});
 function makePath(pts){ const cum=[0]; for(let i=1;i<pts.length;i++) cum.push(cum[i-1]+pts[i].distanceTo(pts[i-1])); return {pts,cum,total:cum[cum.length-1]}; }
 function samplePath(P,s,out){
   s=clamp(s,0,P.total); let lo=0,hi=P.cum.length-1;
@@ -1364,7 +1365,18 @@ function liftInfo(type,a,b){
   return {A,B,lenM,vertM,cost,trees,ok:!why,why};
 }
 // detailed station housing (station.bin: unit = bull-wheel radius, +Z toward the line, Y=0 at cable height; class 0 shell, 1 deck, 2 pedestal)
-let stationModel=null;
+let stationModel=null, stationModel6=null;
+// Bartholet-style 6-seat station (station6.bin, metres; origin on the bull-wheel axis at cable height, +Z towards the line)
+fetch('station6.bin').then(r=>r.ok?r.arrayBuffer():null).then(buf=>{ if(!buf) return;
+  const [nv,nf]=new Uint32Array(buf,0,2), P=new Int16Array(buf,8,nv*3), I=new Uint16Array(buf,8+nv*6,nf*3), C=new Uint8Array(buf,8+nv*6+nf*6,nv);
+  const part=cls=>{ const map=new Int32Array(nv).fill(-1), pos=[], idx=[];
+    for(let t=0;t<nf;t++){ const a=I[t*3],b=I[t*3+1],c=I[t*3+2]; if(Math.max(C[a],C[b],C[c])!==cls) continue;
+      for(const v of [a,b,c]){ if(map[v]<0){ map[v]=pos.length/3; pos.push(P[v*3]/1000,P[v*3+1]/1000,P[v*3+2]/1000); } idx.push(map[v]); } }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); return toCreasedNormals(g,.5); };
+  stationModel6={col:part(0),dark:part(1),steel:part(2),glass:part(3),conc:part(4)};
+  if(S) for(const l of S.lifts) if(l.type==='chair6'&&l.mesh){ world.remove(l.mesh); buildLiftMesh(l); }
+}).catch(()=>{});
+const ST6_DROP=4.51; // metres from cable down to the station's feet
 fetch('station.bin').then(r=>r.ok?r.arrayBuffer():null).then(buf=>{ if(!buf) return;
   const [nv,nf]=new Uint32Array(buf,0,2), P=new Int16Array(buf,8,nv*3), I=new Uint16Array(buf,8+nv*6,nf*3), C=new Uint8Array(buf,8+nv*6+nf*6,nv);
   const parts=[0,1,2].map(cls=>{ const map=new Int32Array(nv).fill(-1), pos=[], idx=[];
@@ -1407,6 +1419,13 @@ function buildLiftMesh(l){
       for(let a=Math.PI*.42;a<Math.PI*1.58-1e-3;a+=seg){ const a1=a+seg, mx=Math.sin(fwd+a+seg/2)*Rn, mz=Math.cos(fwd+a+seg/2)*Rn, x=p.x+mx, z=p.z+mz, len=2*Rn*Math.sin(seg/2)+.02, gy=H(x,z);
         put('net',new THREE.BoxGeometry(len,.32,.03),x,gy+.16,z,fwd+a+seg/2);
         put('steel',new THREE.CylinderGeometry(.025,.025,.4,4),p.x+Math.sin(fwd+a)*Rn,H(p.x+Math.sin(fwd+a)*Rn,p.z+Math.cos(fwd+a)*Rn)+.2,p.z+Math.cos(fwd+a)*Rn); } }
+    if(l.type==='chair6'&&stationModel6){ // detailed 6-seat station, raised to clear the ground under its whole length, with concrete footings
+      const s6=d.off/3.5, fx=ux*dir, fz=uz*dir, ry=yaw+(top?Math.PI:0), M=stationModel6; let gmax=-1e9;
+      for(const zz of [-3.5,0,3,6,9,12,15,19.4]) gmax=Math.max(gmax,H(p.x+fx*zz*s6,p.z+fz*zz*s6));
+      p.y=Math.max(p.y,gmax+ST6_DROP*s6+.02); const yb=p.y-ST6_DROP*s6;
+      for(const key of ['col','dark','steel','glass','conc']) put(key,M[key].clone().scale(s6,s6,s6),p.x,p.y,p.z,ry);
+      for(const zz of [.4,11.4]){ const x=p.x+fx*zz*s6, z=p.z+fz*zz*s6, g0=H(x,z); if(yb-g0>.03) put('conc',new THREE.BoxGeometry(.7,yb-g0+.4,.7),x,(yb+g0)/2-.2,z,ry); }
+      continue; }
     if(stationModel){ const k=d.off+.08, ry=yaw+(top?Math.PI:0), M=stationModel;
       put('col',M.shell.clone().scale(k,k,k),p.x,p.y,p.z,ry); put('dark',M.deck.clone().scale(k,k,k),p.x,p.y,p.z,ry);
       const pt=-.05*k, gy=p.g-.7-p.y; put('steel',M.ped.clone().translate(0,1.15,0).scale(k,(pt-gy)/(1.1),k).translate(0,gy,0),p.x,p.y,p.z,ry);
@@ -1423,6 +1442,7 @@ function buildLiftMesh(l){
     else put('dark',new THREE.BoxGeometry(sw*.8,.08,2.2),p.x+ux*dir*(sl/2+.8),p.g+.08,p.z+uz*dir*(sl/2+.8));
   }
   const MAT={steel:snowCover(new THREE.MeshLambertMaterial({color:0x9aa1a8})),conc:matC(0xb3ab9d),dark:frameMat,col:snowCover(new THREE.MeshLambertMaterial({color:d.color})),glass:cabGlass,net:netMat};
+  if(l.type==='chair6'&&stationModel6){ MAT.col.side=MAT.steel.side=THREE.DoubleSide; for(const k of ['dark','conc']){ MAT[k]=MAT[k].clone(); MAT[k].side=THREE.DoubleSide; } } // thin cladding panels in the station model
   for(const k in parts) if(parts[k].length){ const m=new THREE.Mesh(mergeGeometries(parts[k]),MAT[k]); m.castShadow=k!=='glass'; m.receiveShadow=true; g.add(m); }
   // cables sag between towers
   const sagged=(side)=>{ const out=[]; for(let i=0;i<P.length;i++){ const a=P[i]; out.push([a.x+px*d.off*side,a.y,a.z+pz*d.off*side]); if(i<P.length-1){ const b=P[i+1], span=Math.hypot(b.x-a.x,b.z-a.z), sag=span*(tb?.008:.013);
@@ -1433,7 +1453,7 @@ function buildLiftMesh(l){
   l.up=makePath(up); l.down=makePath(down); l.loop=makePath([...up,...down,up[0].clone()]);
   l.nCar=Math.max(2,Math.floor(l.loop.total/d.spacing)); l.spacing=l.loop.total/l.nCar; l.phase=l.phase||0;
   const cg=carrierGeo(l.type), bodyMat=new THREE.MeshLambertMaterial({color:d.color,side:l.type==='chair'?THREE.DoubleSide:THREE.FrontSide}); l.carriers=[];
-  for(const k of ['body','frame','glass']) if(cg[k]){ const im=new THREE.InstancedMesh(cg[k],k==='body'?bodyMat:k==='frame'?(l.type==='chair'&&carrierModels.chair?frameMat2:frameMat):l.type==='chair6'?bubbleMat:l.type==='gondola'?gondGlass:cabGlass,l.nCar); im.castShadow=k!=='glass'; im.frustumCulled=false; g.add(im); l.carriers.push(im); }
+  for(const k of ['body','frame','glass','steel']) if(cg[k]){ const im=new THREE.InstancedMesh(cg[k],k==='steel'?steelMat2:k==='body'?bodyMat:k==='frame'?(carrierModels[l.type]&&l.type!=='gondola'?frameMat2:frameMat):l.type==='chair6'?bubbleMat:l.type==='gondola'?gondGlass:cabGlass,l.nCar); im.castShadow=k!=='glass'; im.frustumCulled=false; g.add(im); l.carriers.push(im); }
   world.add(g); l.mesh=g; placeCarriers(l);
 }
 function placeCarriers(l){
@@ -2059,10 +2079,10 @@ function attachNearest(l,a,s){ // riders spawned mid-ride take a free seat on th
   if(best<0) return false; const used=l.seats[best]||(l.seats[best]=[]); let seat=0; while(used.includes(seat)) seat++; used.push(seat); a.k=best; a.seat=seat; a.chairLift=l; return true; }
 function leaveChair(a){ const l=a.chairLift, u=l&&l.seats&&l.seats[a.k]; if(u){ const i=u.indexOf(a.seat); if(i>=0) u.splice(i,1); } a.k=undefined; a.chairLift=null; }
 function seatPos(l,a,s,yaw,out){ // world position of seat a.seat on the chair at loop distance s
-  samplePath(l.loop,s,tmpV); const n=SEATS[l.type], model=l.type==='chair'&&carrierModels.chair;
-  const sp=l.type==='tbar'?.24:l.type==='chair6'?.25:model?.215:.255, base=model?.047:0, fwd=l.type==='tbar'?0:model?.08:.07;
+  samplePath(l.loop,s,tmpV); const n=SEATS[l.type], model=l.type==='chair'&&carrierModels.chair, m6=l.type==='chair6'&&carrierModels.chair6;
+  const sp=l.type==='tbar'?.24:m6?.197:l.type==='chair6'?.25:model?.215:.255, base=m6?-.149:model?.047:0, fwd=l.type==='tbar'?0:m6?.03:model?.08:.07;
   const lat=base+(a.seat-(n-1)/2)*sp, cx=Math.cos(yaw), sx=Math.sin(yaw);
-  out.x=tmpV.x+cx*lat+sx*fwd; out.z=tmpV.z-sx*lat+cx*fwd; out.y=l.type==='tbar'?H(out.x,out.z)+.05:tmpV.y-1.25; return out; }
+  out.x=tmpV.x+cx*lat+sx*fwd; out.z=tmpV.z-sx*lat+cx*fwd; out.y=l.type==='tbar'?H(out.x,out.z)+.05:tmpV.y-(m6?1.21:1.25); return out; }
 const seatV={x:0,y:0,z:0}, skiM=new THREE.Matrix4(), skiOff=new THREE.Matrix4().makeTranslation(0,.3,.85); // skis hang under the seated rider's boots
 function updateAgents(dt){
   if(!S) return;
@@ -2808,6 +2828,7 @@ function helpModal(){
   <p class="credit" style="opacity:.65;font-size:12px">Lift station model adapted from a model by Olivér Kelényi, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> (housing only, simplified and recoloured).</p>
   <p class="credit" style="opacity:.65;font-size:12px">Gondola cabin model adapted from a model by <a href="https://www.printables.com/@Marekjozefou" target="_blank" rel="noopener">Marekjozefou</a>, Creative Commons 4.0 (simplified, recoloured, glass added).</p>
   <p class="credit" style="opacity:.65;font-size:12px">Pine trees: <a href="https://skfb.ly/pGGqC" target="_blank" rel="noopener">“Pine Trees Pack | PS1 Low Poly”</a> by Vova Truestory, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, and “Snowy Pine Trees Pack | PS1 Low Poly” by the same author under the same licence (rescaled and tinted).</p>
+  <p class="credit" style="opacity:.65;font-size:12px">6-seat chair: <a href="https://skfb.ly/oCpMz" target="_blank" rel="noopener">“SBK6P_low”</a> by bartholet, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> (simplified and recoloured).</p>
   <p class="credit" style="opacity:.65;font-size:12px">Terrain textures from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).</p>
   <p><b>Staff:</b> the 👥 Staff tab shows your team. Short-staffed lifts load slowly, too few patrollers means accidents, and low wages hurt morale. Automatic hiring is on by default.</p>
   <p><b>Guests:</b> with Inspect, click any skier or hiker to meet them and follow them with the camera. Their reviews appear in the 📊 Resort tab.</p>
