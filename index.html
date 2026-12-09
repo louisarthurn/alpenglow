@@ -1698,6 +1698,7 @@ function pisteMat(color){
   m.customProgramCacheKey=()=>'piste'; return m;
 }
 function buildPiste(p){
+  if(p.berm){ world.remove(p.berm); p.berm.geometry.dispose(); p.berm=null; }
   const info=analyzePiste(p.pts); Object.assign(p,{diff:info.diff,lengthM:info.lenM,minAlt:info.minAlt,maxAlt:info.maxAlt,drop:info.drop});
   p.path=makePath(info.dn.map(([x,z])=>new THREE.Vector3(x,H(x,z)+1.7,z)));
   const W=p.width=11, pos=[], idx=[], uv=[], dn=info.dn;
@@ -1705,9 +1706,19 @@ function buildPiste(p){
     pos.push(x+px,H(x+px,z+pz)+.9,z+pz, x-px,H(x-px,z-pz)+.9,z-pz); if(i<dn.length-1){ const a=i*2; idx.push(a,a+1,a+2,a+1,a+3,a+2); } }
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('pUv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
   const m=new THREE.Mesh(g,pisteMat(DIFF[p.diff].c));
-  m.receiveShadow=true; m.renderOrder=2; world.add(m); p.mesh=m; stylePiste(p);
+  m.receiveShadow=true; m.renderOrder=2; world.add(m); p.mesh=m;
+  { // groomed-edge snow berms: a low ridge each side where the packed piste meets the untouched snow (shown when there is snow)
+    const bp=[], bi=[], prof=[[0,0],[.55,.24],[1.1,.2],[2.1,-.95]]; // [outward offset from the piste edge, height above the piste surface]
+    for(const sd of [-1,1]) for(let i=0;i<dn.length;i++){ const [x0,z0]=dn[Math.max(0,i-1)],[x2,z2]=dn[Math.min(dn.length-1,i+1)]; let dx=x2-x0,dz=z2-z0; const L=Math.hypot(dx,dz)||1, nx=-dz/L*sd, nz=dx/L*sd, [x,z]=dn[i];
+      const ex=x+nx*W/2, ez=z+nz*W/2, base=H(ex,ez)+.9;
+      prof.forEach(([o,h],k)=>{ const X=ex+nx*o, Z=ez+nz*o; bp.push(X,k===3?Math.max(Hmesh(X,Z)+.05,base+h):base+h,Z); });
+      if(i<dn.length-1){ const a=bp.length/3-4; for(let k=0;k<3;k++){ const q=a+k; if(sd>0) bi.push(q,q+1,q+4,q+1,q+5,q+4); else bi.push(q,q+4,q+1,q+1,q+4,q+5); } } }
+    const bg=new THREE.BufferGeometry(); bg.setAttribute('position',new THREE.Float32BufferAttribute(bp,3)); bg.setIndex(bi); bg.computeVertexNormals();
+    const bm=new THREE.Mesh(bg,bermMat); bm.receiveShadow=true; bm.castShadow=true; world.add(bm); p.berm=bm; }
+  stylePiste(p);
 }
 const crowdCol=c=>c<4?0x2fbf4a:c<9?0xf1c40f:c<16?0xe67e22:0xe0302a;
+const bermMat=new THREE.MeshLambertMaterial({color:0xf3f6fb});
 // piste marker poles every ~40 m along both edges, coloured by difficulty with orange tips (shown while there is snow)
 const MARK_MAX=12000, markPole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.065,.075,1.05,6).translate(0,.525,0),new THREE.MeshLambertMaterial({color:0xffffff}),MARK_MAX),
   markTip=new THREE.InstancedMesh(new THREE.CylinderGeometry(.08,.08,.22,6).translate(0,.96,0),new THREE.MeshLambertMaterial({color:0xff7a1a}),MARK_MAX);
@@ -1725,7 +1736,7 @@ function rebuildMarkers(){
 }
 const hash01=i=>{ const x=Math.sin(i*127.1+311.7)*43758.5453; return x-Math.floor(x); };
 function stylePiste(p){
-  if(!p.mesh) return; const D=dateOf(S.day), m=p.mesh.material;
+  if(!p.mesh) return; const D=dateOf(S.day), m=p.mesh.material; if(p.berm) p.berm.visible=(p.depth||0)>=10||snowAt(p.minAlt)>=10;
   const winter=snowAt(p.minAlt)+p.art>10||isSki(D); m.userData.cord.value=p.open&&!viewCrowd?1:0;
   if(viewCrowd&&p.open){ m.color.setHex(crowdCol(p.crowd||0)); m.opacity=.8; return; }
   if(p.open){ m.color.setHex(DIFF[p.diff].c); m.opacity=p.diff==='black'?.3:.6; }
@@ -2603,7 +2614,7 @@ function refreshDayState(){
 function removeObj(o){
   if(o.kind==='building'){ const b=o.o; world.remove(b.mesh); S.buildings.splice(S.buildings.indexOf(b),1); }
   if(o.kind==='lift'){ const l=o.o; world.remove(l.mesh); S.lifts.splice(S.lifts.indexOf(l),1); if(l.patches&&l.patches.length){ restorePatches(l.patches); l.patches=[]; terrainChanged(); } if(l.badge){ l.badge.remove(); l.badge=null; } for(const a of [...(l.q||[])]) spawnAgent(a); l.q=[]; }
-  if(o.kind==='piste'){ const p=o.o; world.remove(p.mesh); S.pistes.splice(S.pistes.indexOf(p),1); if(p.patch){ restorePatches([p.patch]); p.patch=null; terrainChanged(); } S.cannons.filter(c=>c.piste===p.id).forEach(c=>c.piste=null); }
+  if(o.kind==='piste'){ const p=o.o; world.remove(p.mesh); if(p.berm){ world.remove(p.berm); p.berm.geometry.dispose(); } S.pistes.splice(S.pistes.indexOf(p),1); if(p.patch){ restorePatches([p.patch]); p.patch=null; terrainChanged(); } S.cannons.filter(c=>c.piste===p.id).forEach(c=>c.piste=null); }
   if(o.kind==='cannon'){ const c=o.o; world.remove(c.mesh); S.cannons.splice(S.cannons.indexOf(c),1); }
   if(o.kind==='trail'){ const t=o.o; world.remove(t.mesh); S.trails.splice(S.trails.indexOf(t),1); }
   if(o.kind==='road'){ const r=o.o; world.remove(r.mesh); r.mesh.geometry.dispose(); S.roads.splice(S.roads.indexOf(r),1); }
