@@ -558,13 +558,14 @@ function lighting(dt){
   const th=6.2832*(t-.5)*.85, wint=skyBase.winter, el=Math.max(.05,h)*(wint?380:640);
   if(dayF>.02){ placeSun(tmpV2.set(-Math.sin(th)*700,el,Math.cos(th)*700)); sun.color.copy(C_SUN).lerp(C_SUNSET,glow); sun.intensity=(skyBase.wet?1.4:2.9)*dayF; }
   else { placeSun(tmpV2.set(200,700,-300)); sun.color.copy(C_MOON); sun.intensity=.55; }
-  hemi.intensity=.3+.42*dayF; hemi.color.copy(C_HEMI_N).lerp(C_HEMI,dayF);
+  hemi.intensity=.3+(.42+(skyBase.winter?.22:0))*dayF; // snow bounces light: brighter, softer fill in winter
+  hemi.color.copy(C_HEMI_N).lerp(C_HEMI,dayF);
   skyU.top.value.copy(C_NIGHT_TOP).lerp(skyBase.top,dayF).lerp(C_GLOW_TOP,glow*.5);
   skyU.hor.value.copy(C_NIGHT_HOR).lerp(skyBase.hor,dayF).lerp(C_GLOW_HOR,glow*.6);
   scene.background.copy(skyU.hor.value); scene.fog.color.copy(skyU.hor.value);
   stars.material.opacity=(1-dayF)*(skyBase.wet?.2:.9); stars.position.copy(camera.position);
   const wm=matC(GLASS); wm.emissive.copy(C_WIN).multiplyScalar((1-dayF)*.9);
-  renderer.toneMappingExposure=1.05+(1-dayF)*.35;
+  renderer.toneMappingExposure=1.05+(skyBase.winter?.08*dayF:0)+(1-dayF)*.35;
   weatherVisuals(dt);
 }
 
@@ -900,13 +901,13 @@ function updateVisuals(){
   paint(bGeo.attributes.color.array,BNV*BNV,bAlt,bNy,bNoise,bFor); bGeo.attributes.color.needsUpdate=true;
   const snowy=S?snowAt(R.elev0+250)>15:true;
   markPole.visible=markTip.visible=!!S&&S.pistes.some(p=>p.depth>=10);
+  { let a=R.elev0-200; while(a<4800&&snowFn(a)<6) a+=25; SNOWU.uSnow.value=a<4800?1:0; SNOWU.uSnowY.value=(a-R.elev0)/UNIT_M; } // snowline for roofs and stations
   treeSnow.visible=snowy&&!pines; if(pines&&snowy!==pineSnowy){ pineSnowy=snowy; treeSeason=sea; assignPines(); } else if(sea!==treeSeason){ colorTrees(sea); if(pines){ treeSeason=sea; assignPines(); } }
   riverMat.color.setHex(S&&tempAt(S.villageAlt)<-6&&sea==='winter'?0xcfe3ee:0x4d8fc4);
   const [top,hor]=SKY[sea]; skyBase.top.setHex(top); skyBase.hor.setHex(hor); skyBase.wet=!!(S&&S.wx.prec>0); skyBase.winter=sea==='winter';
   if(skyBase.wet){ const grey=new THREE.Color(0x9aa3ad); skyBase.top.lerp(grey,.6); skyBase.hor.lerp(grey,.5); }
   if(S){
-    for(const b of S.buildings) if(b.roofMesh) b.roofMesh.material.color.setHex(snowAt(altOfH(b.y))>8?0xf3f6fa:BLD[b.type].roof);
-    { const sn=snowAt(S.villageAlt)>8; for(const r of decoRoofs) r.m.color.setHex(sn?0xf3f6fa:r.c); }
+
     for(const p of S.pistes) stylePiste(p);
   }
 }
@@ -981,8 +982,22 @@ function texturize(mat,kind){
   };
   mat.customProgramCacheKey=()=>'tex'+kind; return mat;
 }
+// snow lying on upward-facing surfaces (roofs, ledges, station tops) above the current snowline; edges and walls stay clear
+const SNOWU={uSnow:{value:0},uSnowY:{value:1e5}};
+function snowCover(mat){
+  const prev=mat.onBeforeCompile, prevKey=mat.customProgramCacheKey.call(mat);
+  mat.onBeforeCompile=(sh,r)=>{ if(prev&&prev!==THREE.Material.prototype.onBeforeCompile) prev(sh,r); sh.uniforms.uSnow=SNOWU.uSnow; sh.uniforms.uSnowY=SNOWU.uSnowY;
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vSWP; varying vec3 vSWN;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvSWP=(modelMatrix*vec4(transformed,1.0)).xyz; vSWN=normalize(mat3(modelMatrix)*objectNormal);');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uSnow,uSnowY; varying vec3 vSWP; varying vec3 vSWN;'+(sh.fragmentShader.includes('float vn(')?'':NOISE_GLSL))
+      .replace('#include <emissivemap_fragment>',`{ float up=smoothstep(0.38,0.78,normalize(vSWN).y), al=smoothstep(uSnowY-5.0,uSnowY+5.0,vSWP.y);
+        float nz=vn(vSWP.xz*2.1)*0.55+vn(vSWP.xz*7.3+vSWP.y)*0.45, sc=uSnow*al*smoothstep(0.3,0.62,up*0.85+nz*0.3);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.93,0.955,0.99)*(0.94+nz*0.08),sc); }
+      #include <emissivemap_fragment>`); };
+  mat.customProgramCacheKey=()=>prevKey+'|snow'; return mat;
+}
 const TEXK={0x8a5a33:1,0x5b3a20:1,0x6b4423:1,0x8b5a2b:1,0xb3ab9d:2,0xf0e7d4:3,0xf2e6c9:3,0xf5ead0:3,0xd9c39a:3,0xece3cf:3,0xf5efe0:3};
-const MATS={}; const matC=hex=>MATS[hex]||(MATS[hex]=TEXK[hex]?texturize(new THREE.MeshLambertMaterial({color:hex}),TEXK[hex]):new THREE.MeshLambertMaterial({color:hex}));
+const MATS={}; const matC=hex=>MATS[hex]||(MATS[hex]=hex===GLASS?new THREE.MeshLambertMaterial({color:hex}):snowCover(TEXK[hex]?texturize(new THREE.MeshLambertMaterial({color:hex}),TEXK[hex]):new THREE.MeshLambertMaterial({color:hex})));
 const glassMat=new THREE.MeshLambertMaterial({color:0x9fd8ff,transparent:true,opacity:.5,emissive:0x0a2030,side:THREE.DoubleSide});
 const STONE=0xb3ab9d, WOOD=0x8a5a33, DWOOD=0x5b3a20, PLASTER=0xf0e7d4, WHITE=0xf5f1ea, GLASS=0x2b3b4b;
 class Kit{
@@ -1023,7 +1038,7 @@ function kChalet(k,W,L,floors,fh,low,top,shutter,flowers,balc){
 function makeBuildingMesh(b){
   const d=BLD[b.type], sx=d.msize[0], sz=d.msize[2], swap=sx>sz, W=Math.min(sx,sz), L=Math.max(sx,sz);
   const g=new THREE.Group(), inner=new THREE.Group(); g.add(inner); inner.scale.setScalar(BS); if(swap) inner.rotation.y=Math.PI/2;
-  const k=new Kit(), roofMat=texturize(new THREE.MeshLambertMaterial({color:d.roof||0x4e3420}),4);
+  const k=new Kit(), roofMat=snowCover(texturize(new THREE.MeshLambertMaterial({color:d.roof||0x4e3420}),4));
   let rnd=b.id*9301+49297; const rr=()=>((rnd=(rnd*233280+49297)%2147483647)/2147483647);
   switch(b.type){
     case 'chalet': { const t=kChalet(k,W,L,2,3.1,WOOD,WOOD,0x2f6b3a,true,true); k.box(STONE,1.2,3,1.2,W*.22,t+W*.3,L*.25); break; }
@@ -1194,7 +1209,7 @@ function finishRoad(){
 }
 
 // ================= decorative village (looks only: no beds, no upkeep) =================
-const decoRoofs=[0x4e3420,0x5b4a3f,0x3d4046,0x6e3524,0x5a5148].map(c=>({c,m:texturize(new THREE.MeshLambertMaterial({color:c}),4)}));
+const decoRoofs=[0x4e3420,0x5b4a3f,0x3d4046,0x6e3524,0x5a5148].map(c=>({c,m:snowCover(texturize(new THREE.MeshLambertMaterial({color:c}),4))}));
 let decoMesh=null;
 function decoKit(h){
   const k=new Kit(); let rnd=(h.s*9301+49297)%233280; const rr=()=>((rnd=(rnd*9301+49297)%233280)/233280);
@@ -1406,7 +1421,7 @@ function buildLiftMesh(l){
     if(big){ for(const cx of [-1,1]) put('glass',new THREE.BoxGeometry(.08,hgt+.2,sl*.85),p.x+px*cx*sw/2,p.g+.5+hgt/2,p.z+pz*cx*sw/2); put('conc',new THREE.BoxGeometry(sw*.9,.25,sl*.9),p.x,p.g+.6,p.z); }
     else put('dark',new THREE.BoxGeometry(sw*.8,.08,2.2),p.x+ux*dir*(sl/2+.8),p.g+.08,p.z+uz*dir*(sl/2+.8));
   }
-  const MAT={steel:new THREE.MeshLambertMaterial({color:0x9aa1a8}),conc:matC(0xb3ab9d),dark:frameMat,col:new THREE.MeshLambertMaterial({color:d.color}),glass:cabGlass,net:netMat};
+  const MAT={steel:snowCover(new THREE.MeshLambertMaterial({color:0x9aa1a8})),conc:matC(0xb3ab9d),dark:frameMat,col:snowCover(new THREE.MeshLambertMaterial({color:d.color})),glass:cabGlass,net:netMat};
   for(const k in parts) if(parts[k].length){ const m=new THREE.Mesh(mergeGeometries(parts[k]),MAT[k]); m.castShadow=k!=='glass'; m.receiveShadow=true; g.add(m); }
   // cables sag between towers
   const sagged=(side)=>{ const out=[]; for(let i=0;i<P.length;i++){ const a=P[i]; out.push([a.x+px*d.off*side,a.y,a.z+pz*d.off*side]); if(i<P.length-1){ const b=P[i+1], span=Math.hypot(b.x-a.x,b.z-a.z), sag=span*(tb?.008:.013);
