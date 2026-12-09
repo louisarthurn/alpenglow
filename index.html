@@ -1702,16 +1702,18 @@ function buildPiste(p){
   const info=analyzePiste(p.pts); Object.assign(p,{diff:info.diff,lengthM:info.lenM,minAlt:info.minAlt,maxAlt:info.maxAlt,drop:info.drop});
   p.path=makePath(info.dn.map(([x,z])=>new THREE.Vector3(x,H(x,z)+1.7,z)));
   const W=p.width=11, pos=[], idx=[], uv=[], dn=info.dn;
-  for(let i=0;i<dn.length;i++){ uv.push(0,info.cum[i],1,info.cum[i]); const [x0,z0]=dn[Math.max(0,i-1)],[x2,z2]=dn[Math.min(dn.length-1,i+1)]; let dx=x2-x0,dz=z2-z0; const L=Math.hypot(dx,dz)||1; const px=-dz/L*W/2, pz=dx/L*W/2; const [x,z]=dn[i];
-    pos.push(x+px,H(x+px,z+pz)+.9,z+pz, x-px,H(x-px,z-pz)+.9,z-pz); if(i<dn.length-1){ const a=i*2; idx.push(a,a+1,a+2,a+1,a+3,a+2); } }
+  const NC=5; // five points across, each on the exact terrain surface, so the piste lies on the ground instead of floating above it
+  for(let i=0;i<dn.length;i++){ const [x0,z0]=dn[Math.max(0,i-1)],[x2,z2]=dn[Math.min(dn.length-1,i+1)]; let dx=x2-x0,dz=z2-z0; const L=Math.hypot(dx,dz)||1; const px=-dz/L*W/2, pz=dx/L*W/2; const [x,z]=dn[i];
+    for(let k=0;k<NC;k++){ const f=1-k*2/(NC-1), X=x+px*f, Z=z+pz*f; pos.push(X,Hmesh(X,Z)+.1,Z); uv.push(k/(NC-1),info.cum[i]); }
+    if(i<dn.length-1) for(let k=0;k<NC-1;k++){ const a=i*NC+k; idx.push(a,a+1,a+NC,a+1,a+NC+1,a+NC); } }
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('pUv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
   const m=new THREE.Mesh(g,pisteMat(DIFF[p.diff].c));
   m.receiveShadow=true; m.renderOrder=2; world.add(m); p.mesh=m;
   { // groomed-edge snow berms: a low ridge each side where the packed piste meets the untouched snow (shown when there is snow)
-    const bp=[], bi=[], prof=[[0,0],[.55,.24],[1.1,.2],[2.1,-.95]]; // [outward offset from the piste edge, height above the piste surface]
+    const bp=[], bi=[], prof=[[0,0],[.5,.14],[1,.1],[1.8,-.4]]; // [outward offset from the piste edge, height above the piste surface] — a low ridge (~0.7 m)
     for(const sd of [-1,1]) for(let i=0;i<dn.length;i++){ const [x0,z0]=dn[Math.max(0,i-1)],[x2,z2]=dn[Math.min(dn.length-1,i+1)]; let dx=x2-x0,dz=z2-z0; const L=Math.hypot(dx,dz)||1, nx=-dz/L*sd, nz=dx/L*sd, [x,z]=dn[i];
-      const ex=x+nx*W/2, ez=z+nz*W/2, base=H(ex,ez)+.9;
-      prof.forEach(([o,h],k)=>{ const X=ex+nx*o, Z=ez+nz*o; bp.push(X,k===3?Math.max(Hmesh(X,Z)+.05,base+h):base+h,Z); });
+      const ex=x+nx*W/2, ez=z+nz*W/2, base=Hmesh(ex,ez)+.1;
+      prof.forEach(([o,h],k)=>{ const X=ex+nx*o, Z=ez+nz*o, g0=Hmesh(X,Z); bp.push(X,k===3?g0+.04:Math.max(g0+.08,base+h),Z); });
       if(i<dn.length-1){ const a=bp.length/3-4; for(let k=0;k<3;k++){ const q=a+k; if(sd>0) bi.push(q,q+1,q+4,q+1,q+5,q+4); else bi.push(q,q+4,q+1,q+1,q+4,q+5); } } }
     const bg=new THREE.BufferGeometry(); bg.setAttribute('position',new THREE.Float32BufferAttribute(bp,3)); bg.setIndex(bi); bg.computeVertexNormals();
     const bm=new THREE.Mesh(bg,bermMat); bm.receiveShadow=true; bm.castShadow=true; world.add(bm); p.berm=bm; }
@@ -1730,7 +1732,7 @@ function rebuildMarkers(){
   if(S) for(const p of S.pistes){ const P=p.path.pts, cum=p.path.cum; c.setHex(MARK_COL[p.diff]||0x2a6fe0);
     for(let d=4,i=0;d<p.path.total-4&&n<MARK_MAX-2;d+=8){ while(i<cum.length-2&&cum[i+1]<d) i++; const a=P[i], b=P[i+1], L=Math.hypot(b.x-a.x,b.z-a.z)||1, t=(d-cum[i])/((cum[i+1]-cum[i])||1);
       const x=a.x+(b.x-a.x)*t, z=a.z+(b.z-a.z)*t, px=-(b.z-a.z)/L, pz=(b.x-a.x)/L;
-      for(const sd of [-1,1]){ const X=x+px*sd*(p.width/2+.4), Z=z+pz*sd*(p.width/2+.4); dummy.position.set(X,H(X,Z)+.82,Z); dummy.rotation.set((hash01(n)-.5)*.12,0,(hash01(n+7)-.5)*.12); dummy.scale.set(1,.9+hash01(n+3)*.2,1); dummy.updateMatrix();
+      for(const sd of [-1,1]){ const X=x+px*sd*(p.width/2+.4), Z=z+pz*sd*(p.width/2+.4); dummy.position.set(X,Hmesh(X,Z)+.02,Z); dummy.rotation.set((hash01(n)-.5)*.12,0,(hash01(n+7)-.5)*.12); dummy.scale.set(1,.9+hash01(n+3)*.2,1); dummy.updateMatrix();
         markPole.setMatrixAt(n,dummy.matrix); markTip.setMatrixAt(n,dummy.matrix); markPole.setColorAt(n,c); n++; } } }
   markPole.count=markTip.count=n; markPole.instanceMatrix.needsUpdate=markTip.instanceMatrix.needsUpdate=true; if(markPole.instanceColor) markPole.instanceColor.needsUpdate=true;
 }
@@ -2193,7 +2195,7 @@ function updateAgents(dt){
         if(a.s>=p.path.total){ arriveBottom(a); x=a.x;z=a.z;y=H(x,z)+.05; break; }
         const k=samplePath(p.path,a.s,tmpV); const P0=p.path.pts[k],P1=p.path.pts[Math.min(k+1,p.path.pts.length-1)];
         let dx=P1.x-P0.x,dz=P1.z-P0.z; const L=Math.hypot(dx,dz)||1; const off=Math.sin(a.ph+a.s*.09)*p.width*.33;
-        x=tmpV.x-dz/L*off; z=tmpV.z+dx/L*off; y=H(x,z)+.05; a.x=x; a.z=z; roll=-Math.cos(a.ph+a.s*.09)*.42; a.crouch=.06*Math.abs(Math.cos(a.ph+a.s*.09)); break; }
+        x=tmpV.x-dz/L*off; z=tmpV.z+dx/L*off; y=Hmesh(x,z)+.1; a.x=x; a.z=z; roll=-Math.cos(a.ph+a.s*.09)*.42; a.crouch=.06*Math.abs(Math.cos(a.ph+a.s*.09)); break; }
       case 'xc': { const t=a.trail; if(!S.trails.includes(t)||!t.open){ a.xc=false; spawnAgent(a); x=a.x; z=a.z; y=H(x,z)+.05; break; }
         a.s+=a.dir*2.3*a.spd*dt; const loop=Math.hypot(t.pts[0][0]-t.pts[t.pts.length-1][0],t.pts[0][1]-t.pts[t.pts.length-1][1])<2;
         if(a.s>t.path.total||a.s<0){ if(loop) a.s=(a.s+t.path.total)%t.path.total; else { a.dir*=-1; a.s=clamp(a.s,0,t.path.total); } }
@@ -2344,7 +2346,7 @@ function updateGroomers(dt){
     let dx=Bp.x-A.x, dz=Bp.z-A.z; const L=Math.hypot(dx,dz)||1; dx/=L; dz/=L;
     const x=tmpV.x-dz*c.lane, z=tmpV.z+dx*c.lane, y=H(x,z), fx=dx*c.dir, fz=dz*c.dir;
     const pitch=Math.atan2(H(x-fx*1.2,z-fz*1.2)-H(x+fx*1.2,z+fz*1.2),2.4);
-    c.g.position.set(x,y+.93,z); /* piste ribbon sits at terrain+.9 */ c.g.rotation.set(pitch,Math.atan2(fx,fz),0,'YXZ'); });
+    c.g.position.set(x,Hmesh(x,z)+.1,z); /* on the piste surface */ c.g.rotation.set(pitch,Math.atan2(fx,fz),0,'YXZ'); });
 }
 // ================= picking =================
 const ray=new THREE.Raycaster(), ndc=new THREE.Vector2();
