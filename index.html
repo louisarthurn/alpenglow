@@ -226,6 +226,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 // ================= helpers =================
 const $ = s => document.querySelector(s);
@@ -352,7 +356,7 @@ const CAMPAIGNS=[
 ];
 const RIVAL_POOL=['Val Bianca','Hochalp','Sonnenberg','Bergwald','Alp Lumina','Schneefeld','Piz Aurora','Gletschertal'];
 const SET=(()=>{ try{ return JSON.parse(localStorage.getItem('alpenglow_settings'))||{}; }catch(e){ return {}; } })();
-if(SET.daynight===undefined) SET.daynight=true; if(SET.sound===undefined) SET.sound=true;
+if(SET.daynight===undefined) SET.daynight=true; if(SET.sound===undefined) SET.sound=true; if(SET.tilt===undefined) SET.tilt=true;
 function saveSet(){ try{ localStorage.setItem('alpenglow_settings',JSON.stringify(SET)); }catch(e){} }
 function wpick(arr,wf){ let sum=0; const ws=arr.map(x=>{ const w=Math.max(0,wf(x)); sum+=w; return w; }); if(!sum) return pick(arr); let r=Math.random()*sum; for(let i=0;i<arr.length;i++){ r-=ws[i]; if(r<=0) return arr[i]; } return arr[arr.length-1]; }
 const doyOf=(m,d)=>{ let doy=0, mm=8; while(mm!==m){ doy+=MLEN[mm]; mm=(mm+1)%12; } return doy+d-1; };
@@ -380,6 +384,24 @@ renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0xd2e3f0); scene.fog=new THREE.Fog(0xd2e3f0,2500,15000);
 const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.8,40000);
+// camera look: tilt-shift (blur grows towards the top and bottom of the screen, like a miniature photo) + gentle vignette
+const composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(innerWidth*renderer.getPixelRatio(),innerHeight*renderer.getPixelRatio(),{type:THREE.HalfFloatType,samples:4}));
+composer.addPass(new RenderPass(scene,camera));
+const TILT={uniforms:{tDiffuse:{value:null},amt:{value:0},dir:{value:new THREE.Vector2(1,0)},focus:{value:.52},band:{value:.2}},
+  vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader:`uniform sampler2D tDiffuse; uniform float amt,focus,band; uniform vec2 dir; varying vec2 vUv;
+  void main(){ float k=amt*smoothstep(band,band+.35,abs(vUv.y-focus)); vec4 c=vec4(0.0); float w=0.0;
+    for(int i=-4;i<=4;i++){ float f=float(i); float g=exp(-f*f/8.0); c+=texture2D(tDiffuse,vUv+dir*f*k)*g; w+=g; }
+    gl_FragColor=c/w; }`};
+const tiltH=new ShaderPass(TILT), tiltV=new ShaderPass(TILT); tiltV.uniforms.dir.value.set(0,1); composer.addPass(tiltH); composer.addPass(tiltV);
+const grade=new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:TILT.vertexShader,
+  fragmentShader:`uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c=texture2D(tDiffuse,vUv); vec2 d=vUv-.5; c.rgb*=1.0-dot(d,d)*.42; gl_FragColor=c; }`});
+composer.addPass(grade); composer.addPass(new OutputPass());
+function renderFrame(){
+  if(SET.tilt===false){ renderer.render(scene,camera); return; }
+  const dist=camera.position.distanceTo(controls.target), a=clamp(7/Math.pow(Math.max(dist,8),.25),1,3.4)/innerHeight;
+  tiltH.uniforms.amt.value=a*innerHeight/innerWidth; tiltV.uniforms.amt.value=a; composer.render();
+}
 camera.position.set(0,620,820);
 const controls=new OrbitControls(camera,renderer.domElement);
 controls.enableDamping=true; controls.dampingFactor=.08; controls.maxPolarAngle=1.42; controls.minDistance=5; controls.maxDistance=2600;
@@ -877,6 +899,7 @@ function updateVisuals(){
   paint(tCol,NV*NV,tAlt,tNy,tNoise,tFor); tGeo.attributes.color.needsUpdate=true;
   paint(bGeo.attributes.color.array,BNV*BNV,bAlt,bNy,bNoise,bFor); bGeo.attributes.color.needsUpdate=true;
   const snowy=S?snowAt(R.elev0+250)>15:true;
+  markPole.visible=markTip.visible=!!S&&S.pistes.some(p=>p.depth>=10);
   treeSnow.visible=snowy&&!pines; if(pines&&snowy!==pineSnowy){ pineSnowy=snowy; treeSeason=sea; assignPines(); } else if(sea!==treeSeason){ colorTrees(sea); if(pines){ treeSeason=sea; assignPines(); } }
   riverMat.color.setHex(S&&tempAt(S.villageAlt)<-6&&sea==='winter'?0xcfe3ee:0x4d8fc4);
   const [top,hor]=SKY[sea]; skyBase.top.setHex(top); skyBase.hor.setHex(hor); skyBase.wet=!!(S&&S.wx.prec>0); skyBase.winter=sea==='winter';
@@ -1301,7 +1324,7 @@ function carrierGeo(type){
   const out={}; for(const k in G) out[k]=mergeGeometries(G[k].map(g=>g.index?g.toNonIndexed():g).map(g=>{ if(g.attributes.uv) g.deleteAttribute('uv'); return g; }));
   return carrierGeos[type]=out;
 }
-const frameMat=new THREE.MeshLambertMaterial({color:0x2c3036}), frameMat2=new THREE.MeshLambertMaterial({color:0x2c3036,side:THREE.DoubleSide}), cabGlass=new THREE.MeshLambertMaterial({color:0x223548,transparent:true,opacity:.82}), gondGlass=new THREE.MeshPhongMaterial({color:0x34495e,specular:0x99aabb,shininess:60,transparent:true,opacity:.78}), bubbleMat=new THREE.MeshLambertMaterial({color:0xff9a3c,transparent:true,opacity:.45,side:THREE.DoubleSide,depthWrite:false});
+const netMat=new THREE.MeshLambertMaterial({color:0xe2502b,side:THREE.DoubleSide}), frameMat=new THREE.MeshLambertMaterial({color:0x2c3036}), frameMat2=new THREE.MeshLambertMaterial({color:0x2c3036,side:THREE.DoubleSide}), cabGlass=new THREE.MeshLambertMaterial({color:0x223548,transparent:true,opacity:.82}), gondGlass=new THREE.MeshPhongMaterial({color:0x34495e,specular:0x99aabb,shininess:60,transparent:true,opacity:.78}), bubbleMat=new THREE.MeshLambertMaterial({color:0xff9a3c,transparent:true,opacity:.45,side:THREE.DoubleSide,depthWrite:false});
 function makePath(pts){ const cum=[0]; for(let i=1;i<pts.length;i++) cum.push(cum[i-1]+pts[i].distanceTo(pts[i-1])); return {pts,cum,total:cum[cum.length-1]}; }
 function samplePath(P,s,out){
   s=clamp(s,0,P.total); let lo=0,hi=P.cum.length-1;
@@ -1345,7 +1368,7 @@ function buildLiftMesh(l){
       if(y<need){ const add=need-y; if(i>0||n===1)a.y+=add*(1-t)*1.2+.2; if(i+1<n||n===1)b.y+=add*t*1.2+.2; } } }
   const yaw=Math.atan2(ux,uz); l.yaw=yaw;
   // merged geometry per material: steel towers, concrete, dark machinery, lift-coloured cladding, glass
-  const parts={steel:[],conc:[],dark:[],col:[],glass:[]};
+  const parts={steel:[],conc:[],dark:[],col:[],glass:[],net:[]};
   const put=(k,geo,x,y,z,ry=yaw)=>{ if(geo.index) geo=geo.toNonIndexed(); if(geo.attributes.uv) geo.deleteAttribute('uv'); geo.rotateY(ry); geo.translate(x,y,z); parts[k].push(geo); };
   const big=l.type==='gondola', tb=l.type==='tbar';
   // towers: tapered tube on a concrete footing, crossarm, sheave trains on both cables, ladder
@@ -1363,6 +1386,11 @@ function buildLiftMesh(l){
     const sw=big?4.8:tb?1.6:l.type==='chair6'?4.4:3.6, sl=big?6.4:tb?1.8:l.type==='chair6'?5.6:4.8;
     if(tb){ put('col',new THREE.BoxGeometry(1.3,1.2,1.3),p.x-ux*dir*1.6,p.g+.6,p.z-uz*dir*1.6); put('dark',new THREE.BoxGeometry(1.5,.15,1.5),p.x-ux*dir*1.6,p.g+1.28,p.z-uz*dir*1.6);
       put('steel',new THREE.CylinderGeometry(.18,.24,hgt+.3,8),p.x,p.g+hgt/2,p.z); put('dark',new THREE.CylinderGeometry(d.off+.12,d.off+.12,.16,20),p.x,p.y,p.z); continue; }
+    { // red safety netting curving round the back and sides of the station, open towards the lift line
+      const Rn=(big?4.6:l.type==='chair6'?4.2:3.8)*(1+.05*Math.sin(l.id)), fwd=Math.atan2(ux*dir,uz*dir), seg=Math.PI/14;
+      for(let a=Math.PI*.42;a<Math.PI*1.58-1e-3;a+=seg){ const a1=a+seg, mx=Math.sin(fwd+a+seg/2)*Rn, mz=Math.cos(fwd+a+seg/2)*Rn, x=p.x+mx, z=p.z+mz, len=2*Rn*Math.sin(seg/2)+.02, gy=H(x,z);
+        put('net',new THREE.BoxGeometry(len,.32,.03),x,gy+.16,z,fwd+a+seg/2);
+        put('steel',new THREE.CylinderGeometry(.025,.025,.4,4),p.x+Math.sin(fwd+a)*Rn,H(p.x+Math.sin(fwd+a)*Rn,p.z+Math.cos(fwd+a)*Rn)+.2,p.z+Math.cos(fwd+a)*Rn); } }
     if(stationModel){ const k=d.off+.08, ry=yaw+(top?Math.PI:0), M=stationModel;
       put('col',M.shell.clone().scale(k,k,k),p.x,p.y,p.z,ry); put('dark',M.deck.clone().scale(k,k,k),p.x,p.y,p.z,ry);
       const pt=-.05*k, gy=p.g-.7-p.y; put('steel',M.ped.clone().translate(0,1.15,0).scale(k,(pt-gy)/(1.1),k).translate(0,gy,0),p.x,p.y,p.z,ry);
@@ -1378,7 +1406,7 @@ function buildLiftMesh(l){
     if(big){ for(const cx of [-1,1]) put('glass',new THREE.BoxGeometry(.08,hgt+.2,sl*.85),p.x+px*cx*sw/2,p.g+.5+hgt/2,p.z+pz*cx*sw/2); put('conc',new THREE.BoxGeometry(sw*.9,.25,sl*.9),p.x,p.g+.6,p.z); }
     else put('dark',new THREE.BoxGeometry(sw*.8,.08,2.2),p.x+ux*dir*(sl/2+.8),p.g+.08,p.z+uz*dir*(sl/2+.8));
   }
-  const MAT={steel:new THREE.MeshLambertMaterial({color:0x9aa1a8}),conc:matC(0xb3ab9d),dark:frameMat,col:new THREE.MeshLambertMaterial({color:d.color}),glass:cabGlass};
+  const MAT={steel:new THREE.MeshLambertMaterial({color:0x9aa1a8}),conc:matC(0xb3ab9d),dark:frameMat,col:new THREE.MeshLambertMaterial({color:d.color}),glass:cabGlass,net:netMat};
   for(const k in parts) if(parts[k].length){ const m=new THREE.Mesh(mergeGeometries(parts[k]),MAT[k]); m.castShadow=k!=='glass'; m.receiveShadow=true; g.add(m); }
   // cables sag between towers
   const sagged=(side)=>{ const out=[]; for(let i=0;i<P.length;i++){ const a=P[i]; out.push([a.x+px*d.off*side,a.y,a.z+pz*d.off*side]); if(i<P.length-1){ const b=P[i+1], span=Math.hypot(b.x-a.x,b.z-a.z), sag=span*(tb?.008:.013);
@@ -1580,6 +1608,22 @@ function buildPiste(p){
   m.receiveShadow=true; m.renderOrder=2; world.add(m); p.mesh=m; stylePiste(p);
 }
 const crowdCol=c=>c<4?0x2fbf4a:c<9?0xf1c40f:c<16?0xe67e22:0xe0302a;
+// piste marker poles every ~40 m along both edges, coloured by difficulty with orange tips (shown while there is snow)
+const MARK_MAX=12000, markPole=new THREE.InstancedMesh(new THREE.CylinderGeometry(.065,.075,1.05,6).translate(0,.525,0),new THREE.MeshLambertMaterial({color:0xffffff}),MARK_MAX),
+  markTip=new THREE.InstancedMesh(new THREE.CylinderGeometry(.08,.08,.22,6).translate(0,.96,0),new THREE.MeshLambertMaterial({color:0xff7a1a}),MARK_MAX);
+for(const m of [markPole,markTip]){ m.count=0; m.frustumCulled=false; m.castShadow=true; scene.add(m); }
+markPole.setColorAt(0,new THREE.Color());
+const MARK_COL={green:0x2fbf4a,blue:0x2a6fe0,red:0xe0302a,black:0x1b1b1b};
+function rebuildMarkers(){
+  let n=0; const c=new THREE.Color();
+  if(S) for(const p of S.pistes){ const P=p.path.pts, cum=p.path.cum; c.setHex(MARK_COL[p.diff]||0x2a6fe0);
+    for(let d=4,i=0;d<p.path.total-4&&n<MARK_MAX-2;d+=8){ while(i<cum.length-2&&cum[i+1]<d) i++; const a=P[i], b=P[i+1], L=Math.hypot(b.x-a.x,b.z-a.z)||1, t=(d-cum[i])/((cum[i+1]-cum[i])||1);
+      const x=a.x+(b.x-a.x)*t, z=a.z+(b.z-a.z)*t, px=-(b.z-a.z)/L, pz=(b.x-a.x)/L;
+      for(const sd of [-1,1]){ const X=x+px*sd*(p.width/2+.4), Z=z+pz*sd*(p.width/2+.4); dummy.position.set(X,H(X,Z)+.82,Z); dummy.rotation.set((hash01(n)-.5)*.12,0,(hash01(n+7)-.5)*.12); dummy.scale.set(1,.9+hash01(n+3)*.2,1); dummy.updateMatrix();
+        markPole.setMatrixAt(n,dummy.matrix); markTip.setMatrixAt(n,dummy.matrix); markPole.setColorAt(n,c); n++; } } }
+  markPole.count=markTip.count=n; markPole.instanceMatrix.needsUpdate=markTip.instanceMatrix.needsUpdate=true; if(markPole.instanceColor) markPole.instanceColor.needsUpdate=true;
+}
+const hash01=i=>{ const x=Math.sin(i*127.1+311.7)*43758.5453; return x-Math.floor(x); };
 function stylePiste(p){
   if(!p.mesh) return; const D=dateOf(S.day), m=p.mesh.material;
   const winter=snowAt(p.minAlt)+p.art>10||isSki(D); m.userData.cord.value=p.open&&!viewCrowd?1:0;
@@ -2409,7 +2453,7 @@ function finishPiste(){
   S.money-=c.cost; const p=addPiste(draft.pts,draft.name); pushUndo('piste',p,c.cost); addMsg(`〰️ New ${DIFF[p.diff].n.toLowerCase()} piste "${p.name}" — ${fint(p.lengthM)} m (${fmt(c.cost)}).`);
   draft=null; previewLine.visible=false; previewRibbon.visible=false; afterBuild();
 }
-function afterBuild(){ rebuildGraph(); refreshDayState(); checkGoals(); tutCheck(); updateUndoBtn(); updateHUD(); renderToolInfo(); if(sideTab!=='news') renderSide(); updateVisuals(); }
+function afterBuild(){ rebuildGraph(); rebuildMarkers(); refreshDayState(); checkGoals(); tutCheck(); updateUndoBtn(); updateHUD(); renderToolInfo(); if(sideTab!=='news') renderSide(); updateVisuals(); }
 function refreshDayState(){
   const D=dateOf(S.day), ski=isSki(D), summer=isSummer(D);
   for(const p of S.pistes){ if(p.depth===undefined) p.depth=0; const nC=S.cannons.filter(c=>c.piste===p.id).length; p.cov=Math.min(1,nC*1000/Math.max(200,p.lengthM)); p.depth=snowAt(p.minAlt)+p.art*p.cov; p.open=ski&&!p.closed&&p.depth>=30&&!p.avyClosed; }
@@ -2724,7 +2768,7 @@ function helpModal(){
   <p><b>Guests:</b> with Inspect, click any skier or hiker to meet them and follow them with the camera. Their reviews appear in the 📊 Resort tab.</p>
   <p><b>Scenarios &amp; backups:</b> try short challenges from the main menu (they have their own autosave). Use 💾 → Export to keep a backup file of your career.</p>
   <p><b>Weather:</b> storms close gondolas and high lifts; heavy snowfall raises avalanche danger and closes steep upper pistes unless you pay for avalanche control.</p>
-  <p><b>Keys:</b> Space pause · 1/2/3 speed · R / Shift+R rotate building 15° · Enter finish piste · Esc cancel · C contours · G slope map · H crowds · Ctrl/⌘+Z undo.</p>
+  <p><b>Keys:</b> Space pause · 1/2/3 speed · R / Shift+R rotate building 15° · Enter finish piste · Esc cancel · C contours · G slope map · H crowds · B focus blur · Ctrl/⌘+Z undo.</p>
   <div style="text-align:right"><button class="primary" id="mOk">Got it</button></div>`); $('#mOk').onclick=closeModal;
 }
 
@@ -2796,7 +2840,7 @@ async function loadGame(key=SAVEKEY){
   for(const t of data.trails||[]){ const o=addTrail(t.pts,t.name); o.id=t.id; o.closed=t.closed; }
   clearTrees((x,z)=>Math.hypot(x-S.village.x,z-S.village.z)<12);
   { const keep=S.deco; S.deco=[]; for(const r of data.roads||[]){ const o=addRoad(r.pts,r.name,r.auto); o.id=r.id; } if(keep){ S.deco=keep; for(const h of keep) clearTrees((a,c)=>Math.hypot(a-h.x,c-h.z)<2.6); buildDeco(); } else genVillage(); }
-  ensureState(); undoStack.length=0; rebuildGraph();
+  ensureState(); undoStack.length=0; rebuildGraph(); rebuildMarkers();
   return true;
 }
 function ensureState(){
@@ -2806,7 +2850,7 @@ function ensureState(){
   S.trails??=[]; S.wageLvl??=1; S.morale??=66; S.autoStaff??=true; S.reviews??=[];
   if(!S.staff){ const D=dateOf(S.day); S.staff=staffNeed(isSki(D)?'ski':isSummer(D)?'summer':'off'); }
 }
-function clearWorld(){ decoMesh=null; document.querySelectorAll('#badges .badge').forEach(e=>e.remove());  while(world.children.length) world.remove(world.children[0]); agents=[]; agentMode='none'; agentMesh.count=0; hideInspector(); }
+function clearWorld(){ decoMesh=null; markPole.count=markTip.count=0; document.querySelectorAll('#badges .badge').forEach(e=>e.remove());  while(world.children.length) world.remove(world.children[0]); agents=[]; agentMode='none'; agentMesh.count=0; hideInspector(); }
 
 // ================= flow =================
 function showTitle(){
@@ -2870,6 +2914,7 @@ addEventListener('keydown',e=>{
   if(e.key===' '){ e.preventDefault(); speed=speed?0:1; updateHUD(); }
   if(['1','2','3'].includes(e.key)){ speed=+e.key; updateHUD(); }
   if(e.key.toLowerCase()==='c'&&!e.metaKey&&!e.ctrlKey){ viewContour=!viewContour; applyOverlays(); }
+  if(e.key.toLowerCase()==='b'&&!e.metaKey&&!e.ctrlKey){ SET.tilt=!SET.tilt; saveSet(); toast(SET.tilt?'📷 Miniature focus blur on':'📷 Focus blur off'); }
   if(e.key.toLowerCase()==='g'){ viewSlope=!viewSlope; applyOverlays(); }
   if(e.key.toLowerCase()==='h'){ viewCrowd=!viewCrowd; applyOverlays(); }
   if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); undo(); return; }
@@ -2903,7 +2948,7 @@ $('#bBack').onclick=showTitle;
 $('#bScen').onclick=scenariosModal;
 $('#bPick').onclick=beginFounding;
 $('#bContinue').onclick=async()=>{ if(await loadGame()){ controls.autoRotate=false; enterGame(); toast('Welcome back!'); } };
-addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth,innerHeight); });
 
 // keep the camera out of the mountain: a clearance above the ground under and around it, growing with zoom distance
 function keepCameraAboveGround(){
@@ -2938,7 +2983,7 @@ function loop(now){
   }
   lighting(dt); updateGroomers(dt); updateBadges(); sndTick();
   sky.position.copy(camera.position);
-  renderer.render(scene,camera);
+  renderFrame();
 }
 
 // ================= boot =================
