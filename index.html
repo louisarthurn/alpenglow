@@ -269,7 +269,7 @@ const REGIONS=[
 ];
 
 const LIFTS={
- tbar:{name:'T-Bar',icon:'🎿',cost:60000,perM:120,cap:900,speed:3.2,minLen:150,maxLen:1400,maxGrade:.65,upkeep:300,op:1500,summer:false,cableH:1.6,pylonEvery:24,color:0x8a8f96,spacing:3,off:.45,
+ tbar:{name:'T-Bar',icon:'🎿',cost:60000,perM:120,cap:900,speed:3.2,minLen:150,maxLen:1400,maxGrade:.65,upkeep:300,op:1000,summer:false,cableH:1.6,pylonEvery:24,color:0x8a8f96,spacing:3,off:.45,
    desc:'Cheap drag lift. Ideal for beginner slopes. Winter only.'},
  chair:{name:'Chairlift',icon:'🚠',cost:200000,perM:180,cap:2000,speed:4.5,minLen:300,maxLen:2800,maxGrade:1,upkeep:700,op:3000,summer:true,cableH:3,pylonEvery:36,color:0x2c6fd6,spacing:3.6,off:.7,
    desc:'4-seat chairlift. Solid capacity; carries hikers and bikers in summer.'},
@@ -1842,6 +1842,10 @@ function simulateDay(){
   S.rep=clamp(S.rep,0,100);
   for(const l of runL){ l.cond=Math.max(0,(l.cond??100)-.012*(1+l.util));
     if(Math.random()<.002*(1+(100-l.cond)/20)){ l.broken=2; const c=Math.round(LIFTS[l.type].cost*.04*ci); T.exp.lifts+=c; addMsg(`🔧 ${l.name} broke down — closed for 2 days (repair ${fmt(c)}).${l.cond<60?' It is getting old: consider an overhaul.':''}`,'bad'); } }
+  // quiet season: facilities are mothballed when nothing runs and hardly anyone comes; lighter upkeep outside winter generally
+  if(T.mode!=='ski') T.exp.upkeep*=(!runL.length&&T.visitors<60)?.55:.85;
+  // start-up grant from the tourism board for the first year of a career
+  if(S.day<365&&!S.scenario) T.rev.grant=500;
   const rev=Object.values(T.rev).reduce((a,b)=>a+b,0), exp=Object.values(T.exp).reduce((a,b)=>a+b,0);
   T.revTotal=rev; T.expTotal=exp; S.money+=rev-exp; S.today=T;
   for(const st of [S.season,S.year]){ st.visitors+=T.visitors; st.skiers+=T.skiers; st.rev+=rev; st.exp+=exp; st.peak=Math.max(st.peak,T.visitors); st.days++; }
@@ -2588,6 +2592,7 @@ function renderSide(){
       <div class="kv"><span>Snowmaking energy</span><span class="neg">−${fmt(e.energy||0)}</span></div>
       <div class="kv"><span>Avalanche control</span><span class="neg">−${fmt(e.avalanche||0)}</span></div>
       ${r.events?`<div class="kv"><span>Events</span><span class="pos">${fmt(r.events)}</span></div>`:''}
+      ${r.grant?`<div class="kv"><span>Tourism board start-up grant <span style="color:var(--muted)">(first year)</span></span><span class="pos">${fmt(r.grant)}</span></div>`:''}
       <div class="kv"><span>Loan interest</span><span class="neg">−${fmt(e.interest||0)}</span></div>
       <div class="kv"><span><b>Profit today</b></span><b class="${(T?.revTotal-T?.expTotal)>=0?'pos':'neg'}">${fmt((T?.revTotal||0)-(T?.expTotal||0))}</b></div>
       <div class="sec">This season (${S.season.name})</div>
@@ -2835,6 +2840,7 @@ function startCareer(x,z){
   addBuilding('hall',x,z,0,H(x,z)); clearTrees((a,c)=>Math.hypot(a-x,c-z)<12); genVillage();
   addMsg(`🏛️ You founded your village at ${fint(S.villageAlt)} m in ${R.name}. Welcome, director!`,'good');
   addMsg('🍂 It is autumn. You have until December to build a lift, pistes and somewhere for guests to park or sleep.');
+  if(!sc) addMsg('🤝 The tourism board will pay you a start-up grant of €500 a day for your first year. Outside winter, unused facilities are mothballed at reduced upkeep.','good');
   enterGame(); if(sc){ addMsg(`🎯 Scenario: ${sc.name}. Goal: ${sc.goal} within ${sc.years} years.`,'good'); openModal(`<h2>${sc.icon} ${sc.name}</h2><p>${sc.desc}</p><p><b>Goal:</b> ${sc.goal} by the end of year ${sc.years}.</p><p style="color:var(--muted)">Track your progress in the Goals tab.</p><div style="text-align:right"><button class="primary" id="mClose">Let's go</button></div>`); $('#mClose').onclick=closeModal; } else helpModal(); saveGame(true);
 }
 function enterGame(){
