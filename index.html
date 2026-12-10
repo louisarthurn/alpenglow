@@ -231,6 +231,14 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
+// aerial perspective for every fogged material: far terrain fades towards a cool haze, then into the weather fog
+THREE.ShaderChunk.fog_fragment=`
+#ifdef USE_FOG
+  float aerial=1.0-exp(-max(vFogDepth-250.0,0.0)*0.00017);
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor*vec3(0.80,0.93,1.12),aerial*0.62);
+  float fogFactor=smoothstep(fogNear,fogFar,vFogDepth);
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,fogFactor);
+#endif`;
 // ================= helpers =================
 const $ = s => document.querySelector(s);
 const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
@@ -413,7 +421,7 @@ sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{left:-720,ri
 sun.shadow.bias=-.0006; sun.shadow.normalBias=1.2; scene.add(sun); scene.add(sun.target);
 
 // terrain material: standard lighting + optional contour lines, slope map and concession shading
-const TU={uContour:{value:0},uSlope:{value:0},uBuild:{value:0},uElev0:{value:1000},uPlayR:{value:PLAY_R},
+const TU={uContour:{value:0},uSlope:{value:0},uBuild:{value:0},uElev0:{value:1000},uPlayR:{value:PLAY_R},uSnowLn:{value:1e5},
   uPhoto:{value:0},tMeadow:{value:null},tRock:{value:null},tSnow:{value:null},tGround:{value:null}};
 // CC0 photo textures (Poly Haven) blended into the terrain as detail; uPhoto stays 0 until all four have loaded
 { const L=new THREE.TextureLoader(), files={tMeadow:'aerial_grass_rock',tRock:'aerial_rocks_02',tSnow:'snow_02',tGround:'forrest_ground_01'};
@@ -471,7 +479,17 @@ terrainMat.onBeforeCompile=sh=>{
   Object.assign(sh.uniforms,TU);
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;\nvarying vec3 vWN;')
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;\nvWN=normalize(mat3(modelMatrix)*objectNormal);');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uContour,uSlope,uBuild,uElev0,uPlayR,uPhoto;\nuniform sampler2D tMeadow,tRock,tSnow,tGround;\nvarying vec3 vWP;\nvarying vec3 vWN;'+NOISE_GLSL+PHOTO_GLSL)
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uContour,uSlope,uBuild,uElev0,uPlayR,uPhoto,uSnowLn;\nuniform sampler2D tMeadow,tRock,tSnow,tGround;\nvarying vec3 vWP;\nvarying vec3 vWN;'+NOISE_GLSL+PHOTO_GLSL)
+    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+  { // relief in the lighting: wind drifts on nearby snow, gullies and ribs on distant slopes
+    float dR=length(vWP-cameraPosition), sn=smoothstep(0.5,0.8,min(vColor.r,min(vColor.g,vColor.b))); vec3 wn=normalize(vWN); vec2 gd=vec2(0.0);
+    float nA=sn*(1.0-smoothstep(70.0,380.0,dR));
+    if(nA>0.01){ vec2 wa=vec2(0.82,0.57), wb=vec2(-0.57,0.82), w=vec2(dot(vWP.xz,wa)*0.42,dot(vWP.xz,wb)*0.13); float e=0.3, h0=vn(w)*0.7+vn(w*2.9)*0.3, hx=vn(w+vec2(e,0.0))*0.7+vn((w+vec2(e,0.0))*2.9)*0.3, hz=vn(w+vec2(0.0,e))*0.7+vn((w+vec2(0.0,e))*2.9)*0.3;
+      gd+=((hx-h0)/e*0.42*wa+(hz-h0)/e*0.13*wb)*nA*0.55; }
+    float fA=smoothstep(250.0,1400.0,dR);
+    if(fA>0.01){ vec2 q=vWP.xz*0.012; float e=0.18, h0=fbm(q), hx=fbm(q+vec2(e,0.0)), hz=fbm(q+vec2(0.0,e)); gd+=vec2(hx-h0,hz-h0)/e*0.012*fA*mix(14.0,62.0,smoothstep(0.08,0.4,1.0-wn.y)); }
+    wn=normalize(wn-vec3(gd.x,0.0,gd.y)*wn.y); normal=normalize((viewMatrix*vec4(wn,0.0)).xyz);
+  }`)
     .replace('#include <color_fragment>',`#include <color_fragment>
   { // procedural ground detail: macro patches, grass/rock grain, rock strata, wind-rippled snow
     vec3 dc=diffuseColor.rgb; float snowy=smoothstep(0.6,0.85,min(dc.r,min(dc.g,dc.b)));
@@ -490,6 +508,10 @@ terrainMat.onBeforeCompile=sh=>{
     diffuseColor.rgb*=(1.0+mix(gnd,sn,snowy))*mix(1.0,0.8,snowy);
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.10,1.04,0.82),(1.0-snowy)*(1.0-steepD)*smoothstep(0.52,0.72,meso)*0.55);
     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(0.92,0.96,1.05),snowy*smoothstep(0.55,0.25,macro));
+    // snow caught on ledges of rock faces above the snowline
+    float ledge=steepD*smoothstep(uSnowLn+10.0,uSnowLn+90.0,vWP.y); if(ledge>0.01) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.78,0.82,0.88),ledge*smoothstep(0.50,0.64,fbm(vWP.xz*0.05+vec2(vWP.y*0.03,0.0))+(nyD-0.6)*0.45)*0.85);
+    // fresh-snow sparkle, only close up
+    if(snowy>0.3&&dist<45.0){ vec2 gc=floor(vWP.xz*10.0); float gr=hsh(gc), tw=fract(gr*57.0+dot(cameraPosition,vec3(0.37,0.21,0.29))); diffuseColor.rgb+=step(0.975,gr)*smoothstep(0.82,1.0,tw)*(1.0-smoothstep(15.0,45.0,dist))*snowy*2.2; }
     if(uPhoto>0.5) diffuseColor.rgb*=photoDetail(vWP,normalize(vWN),dist,smoothstep(0.3,0.68,min(dc.r,min(dc.g,dc.b))),steepD);
   }
   float inside=1.0-smoothstep(uPlayR-4.0,uPlayR+4.0,length(vWP.xz));
@@ -527,15 +549,24 @@ const bGeo=new THREE.BufferGeometry();
   bGeo.setAttribute('color',new THREE.BufferAttribute(new Float32Array(BNV*BNV*3),3)); bGeo.setIndex(new THREE.BufferAttribute(idx,1)); }
 const backdrop=new THREE.Mesh(bGeo,terrainMat); backdrop.receiveShadow=true; backdrop.frustumCulled=false; scene.add(backdrop);
 // sky dome
-const skyU={top:{value:new THREE.Color(0x3d78c2)},hor:{value:new THREE.Color(0xd2e3f0)}};
+const skyU={top:{value:new THREE.Color(0x3d78c2)},hor:{value:new THREE.Color(0xd2e3f0)},sunDir:{value:new THREE.Vector3(0,1,0)},sunC:{value:new THREE.Color(0xfff4e0)},uDay:{value:1},uGlow:{value:0},uWet:{value:0}};
 const sky=new THREE.Mesh(new THREE.SphereGeometry(30000,32,16),new THREE.ShaderMaterial({uniforms:skyU,side:THREE.BackSide,depthWrite:false,fog:false,
   vertexShader:'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader:'uniform vec3 top; uniform vec3 hor; varying vec3 vP; void main(){ float h=normalize(vP).y; gl_FragColor=vec4(mix(hor,top,pow(clamp(h*2.4,0.0,1.0),0.75)),1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'}));
+  fragmentShader:`uniform vec3 top,hor,sunDir,sunC; uniform float uDay,uGlow,uWet; varying vec3 vP;
+  void main(){ vec3 d=normalize(vP); float h=d.y, s=max(dot(d,normalize(sunDir)),0.0), clear=1.0-0.9*uWet;
+    vec3 c=mix(hor,top,pow(clamp(h*2.2,0.0,1.0),0.62)); c=mix(c,hor*1.06,exp(-abs(h)*9.0)*0.55);
+    c+=sunC*(pow(s,5.0)*0.07+pow(s,48.0)*0.22+pow(s,400.0)*0.5)*clear*uDay;
+    c+=sunC*pow(s,2.5)*exp(-max(h,0.0)*5.0)*uGlow*0.5*clear;
+    float disc=smoothstep(0.99962,0.9999,s); c+=(sunC*8.0*uDay+vec3(0.7,0.78,1.0)*1.6*(1.0-uDay))*disc*clear;
+    gl_FragColor=vec4(c,1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`}));
 sky.renderOrder=-1; scene.add(sky);
 const skyBase={top:new THREE.Color(0x3d78c2),hor:new THREE.Color(0xd8e6f2),wet:false,winter:false};
 const starGeo=new THREE.BufferGeometry(); { const a=new Float32Array(1500*3); for(let i=0;i<1500;i++){ const u=Math.random(), v=Math.random()*.9+.08, th=u*6.2832, ph=Math.acos(1-v); a[i*3]=Math.sin(ph)*Math.cos(th)*25000; a[i*3+1]=Math.cos(ph)*25000; a[i*3+2]=Math.sin(ph)*Math.sin(th)*25000; } starGeo.setAttribute('position',new THREE.BufferAttribute(a,3)); }
 const stars=new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xffffff,size:2,sizeAttenuation:false,transparent:true,opacity:0,fog:false,depthWrite:false})); stars.renderOrder=-1; scene.add(stars);
-const C_NIGHT_TOP=new THREE.Color(0x050a18), C_NIGHT_HOR=new THREE.Color(0x16203a), C_GLOW_HOR=new THREE.Color(0xf2a27c), C_GLOW_TOP=new THREE.Color(0x6a78b8), C_SUN=new THREE.Color(0xfff4e0), C_SUNSET=new THREE.Color(0xff9a5a), C_MOON=new THREE.Color(0x8fa8ff), C_HEMI=new THREE.Color(0xdde9ff), C_HEMI_N=new THREE.Color(0x30406a), C_WIN=new THREE.Color(0xffb54a);
+const C_NIGHT_TOP=new THREE.Color(0x050a18), C_NIGHT_HOR=new THREE.Color(0x16203a), C_GLOW_HOR=new THREE.Color(0xf2a27c), C_GLOW_TOP=new THREE.Color(0x6a78b8), C_SUN=new THREE.Color(0xfff4e0), C_SUNSET=new THREE.Color(0xff9a5a), C_MOON=new THREE.Color(0x8fa8ff), C_HEMI=new THREE.Color(0xdde9ff), C_HEMI_W=new THREE.Color(0xb4ccff), C_HEMI_N=new THREE.Color(0x30406a), C_WIN=new THREE.Color(0xffb54a);
 // stable shadows: the sun turns in small steps, the shadow box fits the zoom (in fixed size steps)
 // and is snapped to whole shadow-map texels, so shadow edges don't crawl or shimmer
 const shDir=new THREE.Vector3(), shR=new THREE.Vector3(), shU=new THREE.Vector3(), shUp=new THREE.Vector3(0,1,0), shP=new THREE.Vector3(); let shHalf=0;
@@ -559,9 +590,10 @@ function lighting(dt){
   if(dayF>.02){ placeSun(tmpV2.set(-Math.sin(th)*700,el,Math.cos(th)*700)); sun.color.copy(C_SUN).lerp(C_SUNSET,glow); sun.intensity=(skyBase.wet?1.4:2.9)*dayF; }
   else { placeSun(tmpV2.set(200,700,-300)); sun.color.copy(C_MOON); sun.intensity=.55; }
   hemi.intensity=.3+(.42+(skyBase.winter?.22:0))*dayF; // snow bounces light: brighter, softer fill in winter
-  hemi.color.copy(C_HEMI_N).lerp(C_HEMI,dayF);
+  hemi.color.copy(C_HEMI_N).lerp(skyBase.winter?C_HEMI_W:C_HEMI,dayF);
   skyU.top.value.copy(C_NIGHT_TOP).lerp(skyBase.top,dayF).lerp(C_GLOW_TOP,glow*.5);
   skyU.hor.value.copy(C_NIGHT_HOR).lerp(skyBase.hor,dayF).lerp(C_GLOW_HOR,glow*.6);
+  skyU.sunDir.value.copy(shDir); skyU.sunC.value.copy(C_SUN).lerp(C_SUNSET,glow); skyU.uDay.value=dayF; skyU.uGlow.value=glow; skyU.uWet.value=wxV.wet;
   scene.background.copy(skyU.hor.value); scene.fog.color.copy(skyU.hor.value);
   stars.material.opacity=(1-dayF)*(skyBase.wet?.2:.9); stars.position.copy(camera.position);
   const wm=matC(GLASS); wm.emissive.copy(C_WIN).multiplyScalar((1-dayF)*.9);
@@ -678,6 +710,7 @@ Promise.all([loadPineSet('trees/Trees_Pine.fbx','trees/Tree_Pine.png'),loadPineS
   pineSnowy=S?snowAt(R.elev0+250)>15:true; if(trees.length) assignPines();
 }).catch(e=>console.warn('pine models unavailable, using cone trees',e));
 function pineTint(t,snowy,col){
+  if(t.dead) return col.setHSL(.08,.12,.42+t.v*.1);
   if(snowy&&!t.larch) return col.setHSL(.58,.08,.86+t.v*.14);
   const sea=treeSeason||'summer';
   if(t.larch){ if(sea==='autumn') return col.setHSL(.09+t.v*.03,.85,.55+t.v*.08); if(sea==='winter') return col.setHSL(.07,.3,.42+t.v*.08); return col.setHSL(.2+t.v*.04,.45,sea==='spring'?.8:.68); }
@@ -845,9 +878,10 @@ function placeTrees(){
     if(alt>TREELINE+(rand()-.5)*180) return;
     const e=4, sl=Math.hypot((Hany(x+e,z)-Hany(x-e,z))/(2*e),(Hany(x,z+e)-Hany(x,z-e))/(2*e));
     if(sl>.85||sl<.05&&rand()<.85) return;
-    if(fbm(x*.006+R.lat*10,z*.006,77,3)<.47) return;
+    const fv=fbm(x*.006+R.lat*10,z*.006,77,3); if(fv<.47||fv<.52&&rand()<.45) return; // thinner at forest edges
     if(inside&&river&&river.userData.pts.some(([rx,rz])=>Math.abs(rz-z)<8&&Math.abs(rx-x)<9)) return;
-    trees.push({x,z,y:h,s:(.7+rand()*.6)*.42,alive:true,larch:alt>1300&&rand()<.22,v:rand()});
+    const dw=lerp(1,.45,smooth(TREELINE-300,TREELINE+60,alt)), sap=fv<.53?.6+rand()*.4:1, big=rand()<.06?1.35:1;
+    trees.push({x,z,y:h,s:(.65+rand()*.7)*.42*dw*sap*big,alive:true,larch:alt>1300&&rand()<.22,dead:rand()<.015,v:rand()});
   };
   for(let k=0;k<130000&&trees.length<24000;k++) tryAt((rand()-.5)*WORLD*.99,(rand()-.5)*WORLD*.99,true);
   for(let k=0;k<40000&&trees.length<MAXT;k++){ const a=rand()*6.2832, r=900+Math.sqrt(rand())*1500, x=Math.cos(a)*r, z=Math.sin(a)*r; if(Math.abs(x)<=HALF&&Math.abs(z)<=HALF) continue; tryAt(x,z,false); }
@@ -902,7 +936,7 @@ function updateVisuals(){
   paint(bGeo.attributes.color.array,BNV*BNV,bAlt,bNy,bNoise,bFor); bGeo.attributes.color.needsUpdate=true;
   const snowy=S?snowAt(R.elev0+250)>15:true;
   markPole.visible=markTip.visible=!!S&&S.pistes.some(p=>p.depth>=10);
-  { let a=R.elev0-200; while(a<4800&&snowFn(a)<6) a+=25; SNOWU.uSnow.value=a<4800?1:0; SNOWU.uSnowY.value=(a-R.elev0)/UNIT_M; } // snowline for roofs and stations
+  { let a=R.elev0-200; while(a<4800&&snowFn(a)<6) a+=25; SNOWU.uSnow.value=a<4800?1:0; SNOWU.uSnowY.value=TU.uSnowLn.value=(a-R.elev0)/UNIT_M; } // snowline for roofs and stations
   treeSnow.visible=snowy&&!pines; if(pines&&snowy!==pineSnowy){ pineSnowy=snowy; treeSeason=sea; assignPines(); } else if(sea!==treeSeason){ colorTrees(sea); if(pines){ treeSeason=sea; assignPines(); } }
   riverMat.color.setHex(S&&tempAt(S.villageAlt)<-6&&sea==='winter'?0xcfe3ee:0x4d8fc4);
   const [top,hor]=SKY[sea]; skyBase.top.setHex(top); skyBase.hor.setHex(hor); skyBase.wet=!!(S&&S.wx.prec>0); skyBase.winter=sea==='winter';
