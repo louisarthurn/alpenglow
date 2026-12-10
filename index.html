@@ -1674,15 +1674,21 @@ function applyRegrade(plan){
 function regradePiste(p,diff){
   const plan=regradePlan(p.pts,diff); if(!plan.ok){ toast('✖ '+plan.why); return; } if(S.money<plan.cost){ toast('✖ Not enough money'); return; }
   S.money-=plan.cost; S.year.exp+=plan.cost; S.season.exp+=plan.cost; const was=p.diff;
-  applyRegrade(plan); world.remove(p.mesh); buildPiste(p); p.regrade=diff;
+  applyRegrade(plan); world.remove(p.mesh); buildPiste(p); p.regrade=diff; LIFE.sig=''; LIFE.t=0;
   for(const l of S.lifts){ world.remove(l.mesh); const ph=l.phase; buildLiftMesh(l); l.phase=ph; }
   for(const c of S.cannons){ c.mesh.position.y=H(c.x,c.z); }
   addMsg(`🏗️ Earthworks on "${p.name}": ${fint(plan.vol)} m³ moved (${fmt(plan.cost)}). ${DIFF[was].n} → ${DIFF[p.diff].n}.`,'good');
   if(p.diff===was) toast('The terrain is too rough for a full regrade — the piste is smoother but kept its rating');
   afterBuild(); showInspector({kind:'piste',o:p});
 }
+// floodlights: a paid upgrade per piste; evening skiing lifts guest satisfaction, up to the full bonus with half the open network lit
+const LIGHTS={base:25000,perM:40,perKmDay:180,bonus:.08};
+const lightsCost=p=>Math.round((LIGHTS.base+LIGHTS.perM*p.lengthM)*R.costMul*(S.costIdx||1)/500)*500;
+function litShare(){ const op=S.pistes.filter(p=>p.open), km=op.reduce((a,p)=>a+p.lengthM,0)/1000, lit=op.filter(p=>p.lit).reduce((a,p)=>a+p.lengthM,0)/1000; return {lit,f:km?clamp(lit/Math.max(1,km*.5),0,1):0}; }
+function buyLights(p){ const c=lightsCost(p); if(p.lit) return; if(S.money<c){ toast('✖ Not enough money ('+fmt(c)+')'); return; }
+  S.money-=c; S.season.exp+=c; S.year.exp+=c; p.lit=true; p.litPaid=c; LIFE.t=0; sfx('build'); addMsg(`💡 "${p.name}" is now floodlit for evening skiing (${fmt(c)}).`,'good'); updateHUD(); showInspector({kind:'piste',o:p}); }
 function redrawPiste(p){
-  const refund=Math.round((PISTE.base+PISTE.perM*p.lengthM)*R.costMul*.5);
+  const refund=Math.round((PISTE.base+PISTE.perM*p.lengthM)*R.costMul*.5+(p.lit?lightsCost(p)*.5:0));
   removeObj({kind:'piste',o:p}); S.money+=refund; hideInspector(); setTool('piste');
   draft={pts:[p.pts[0]],name:p.name}; addMsg(`〰️ Redrawing "${p.name}" (+${fmt(refund)} back). Click to lay out the new line.`); afterBuild();
 }
@@ -1995,7 +2001,7 @@ function simulateDay(){
     T.day=day; T.guests=guests; T.skiers=T.visitors=day+guests;
     T.seg={}; for(const k in SEG) T.seg[k]=T.skiers*segD[k]/(demand||1);
     T.rev.tickets=(T.skiers-T.pass)*S.ticket;
-    T.exp.lifts=runL.reduce((a,l)=>a+LIFTS[l.type].op,0)*ci*(.4+.6*Math.min(1,T.skiers/Math.max(1,comfort))); T.exp.pistes=km*250*ci; // fixed part + part that grows with how busy the lifts are
+    T.exp.lifts=runL.reduce((a,l)=>a+LIFTS[l.type].op,0)*ci*(.4+.6*Math.min(1,T.skiers/Math.max(1,comfort))); T.exp.pistes=km*250*ci+litShare().lit*LIGHTS.perKmDay*ci; // grooming + floodlights; lifts: fixed part + part that grows with how busy the lifts are
     T.exp.avalanche=S.avyControl&&S.avy>=3&&C.amen.has('safety')?2500*ci:0;
     S.record.ski=Math.max(S.record.ski,T.skiers);
     T.wait=computeQueues(T.seg,runL);
@@ -2009,6 +2015,7 @@ function simulateDay(){
     const age=S.lifts.length?S.lifts.reduce((a,l)=>a+(l.cond??100),0)/S.lifts.length/100:1;
     T.sat=.2*snowQ+.24*queueS+.13*fit+.12*foodS+.12*svc+.14*priceS+.05*age;
     T.satParts={snow:snowQ,queues:queueS,'terrain fit':fit,food:foodS,services:svc,price:priceS,'lift condition':age};
+    { const ls=litShare(); if(ls.lit>0){ T.sat=Math.min(1,T.sat+LIGHTS.bonus*ls.f); T.satParts['night skiing']=ls.f; } }
     T.segA=segA;
     if(T.wait>tol+6&&Math.random()<.25) addMsg(`⏳ Average lift wait ${Math.round(T.wait)} min — guests are grumbling. Add lifts or upgrade the busiest one.`,'warn');
     if(segA.beg<.3&&T.seg.beg>30&&Math.random()<.08) addMsg('🟢 Beginners find few slopes they can ski. Green pistes would make them happier.','warn');
@@ -2283,7 +2290,7 @@ const G_LAST='ABCDEFGHJKLMNPRSTVWZ';
 const G_DAY=['Zürich','Bern','Lucerne','Basel','Thun','Interlaken','Zug','Fribourg','Winterthur','Aarau'];
 const G_OVN=['London','Amsterdam','Paris','Munich','Milan','Brussels','Hamburg','New York','Copenhagen','Lyon','Stockholm','Frankfurt','Tokyo','Sydney','Dubai'];
 const G_PARTY=['with friends','with the family','on a couples weekend','on their own','with the ski club','on a work outing'];
-const PRAISE={snow:['Perfect snow from top to bottom.','Corduroy in the morning, soft snow all afternoon.','Fresh, grippy snow everywhere.'],queues:['Barely queued all day.','Walked straight onto the lifts.'],'terrain fit':['Loads of runs at my level.','The pistes suited us perfectly.'],food:['Great food on the mountain.','The rösti at lunch was worth the trip.'],services:['The village has everything you need.','Rental and ski school were brilliant.'],price:['Fair prices for what you get.','Good value — for Switzerland!'],'lift condition':['Shiny, modern lifts.'],village:['Such a charming village.','Lovely little shops and cafés.'],attractions:['So much to do up the mountain.','Stunning hikes straight off the lift.']};
+const PRAISE={'night skiing':['Skiing under the floodlights was magical.','One last run in the dark — unforgettable.'],snow:['Perfect snow from top to bottom.','Corduroy in the morning, soft snow all afternoon.','Fresh, grippy snow everywhere.'],queues:['Barely queued all day.','Walked straight onto the lifts.'],'terrain fit':['Loads of runs at my level.','The pistes suited us perfectly.'],food:['Great food on the mountain.','The rösti at lunch was worth the trip.'],services:['The village has everything you need.','Rental and ski school were brilliant.'],price:['Fair prices for what you get.','Good value — for Switzerland!'],'lift condition':['Shiny, modern lifts.'],village:['Such a charming village.','Lovely little shops and cafés.'],attractions:['So much to do up the mountain.','Stunning hikes straight off the lift.']};
 const GRIPE={snow:['The snow was thin and icy.','Rocks poking through on the lower runs.'],queues:['Spent more time in lift lines than skiing.','The queues were ridiculous.'],'terrain fit':['Not much for someone at my level.','Hardly any runs suited us.'],food:['Couldn\'t find a table for lunch.','The restaurants were packed.'],services:['The village is missing a few things.','Not much going on après-ski.'],price:['Way too expensive.','That ticket price is steep.'],'lift condition':['The old lifts kept stopping.'],village:['The village feels a bit empty.'],attractions:['Not a lot to do once you\'re up there.']};
 function rngOf(seed){ let x=seed>>>0||1; return ()=>((x=Math.imul(x^x>>>15,2246822519)^Math.imul(x^x>>>13,3266489917),(x^=x>>>16)>>>0)/4294967296); }
 function personaOf(a){
@@ -2292,7 +2299,7 @@ function personaOf(a){
   return {name:G_FIRST[(r()*G_FIRST.length)|0]+' '+G_LAST[(r()*G_LAST.length)|0]+'.',home:ovn?G_OVN[(r()*G_OVN.length)|0]:G_DAY[(r()*G_DAY.length)|0],ovn,nights:2+((r()*6)|0),party:G_PARTY[(r()*G_PARTY.length)|0],mood:(r()-.5)*.24,pick:r()};
 }
 function reviewFor(parts,sat,pick,extra=0){
-  const e=Object.entries(parts||{}); if(!e.length) return {stars:3,text:'A nice day out in the mountains.'};
+  const e=Object.entries(parts||{}).filter(([k,v])=>k!=='night skiing'||v>=.6); if(!e.length) return {stars:3,text:'A nice day out in the mountains.'};
   const sc=clamp(sat+extra,0,1), stars=clamp(Math.round(sc*5+.3),1,5);
   e.sort((a,b)=>a[1]-b[1]); const lo=e[pick>.7&&e[1][1]<.6?1:0], hi=e[e.length-1-(pick>.45&&e.length>2?1:0)], bank=(m,k)=>m[k]||['Lovely mountains.'];
   const pr=bank(PRAISE,hi[0]), gr=bank(GRIPE,lo[0]);
@@ -2341,7 +2348,7 @@ function rebuildLife(){
   for(const r of S.roads){ const P=r.path.pts, cum=r.path.cum; for(let d=3,i=0,k=0;d<r.path.total-2&&n<LAMP_N;d+=7.5,k++){ while(i<cum.length-2&&cum[i+1]<d) i++; const a=P[i], b=P[i+1]; if(Math.hypot(a.x-vx,a.z-vz)>65) continue;
       const L=Math.hypot(b.x-a.x,b.z-a.z)||1, sd=k%2?1:-1, nx=-(b.z-a.z)/L*sd, nz=(b.x-a.x)/L*sd, X=a.x+nx*1.15, Z=a.z+nz*1.15; if(nearBuilding(X,Z,.2)) continue;
       dummy.position.set(X,Hmesh(X,Z),Z); dummy.rotation.set(0,Math.atan2(-nx,-nz),0); dummy.scale.setScalar(1); dummy.updateMatrix(); for(const m of [lampPole,lampBulb]) m.setMatrixAt(n,dummy.matrix); glowAt(n,X,Z,-nx,-nz,1.1); n++; } }
-  for(const p of S.pistes){ const P=p.path.pts, e=P[P.length-1]; p.flood=Math.hypot(e.x-vx,e.z-vz)<110; if(!p.flood) continue; // floodlit pistes down to the village
+  for(const p of S.pistes){ const P=p.path.pts; p.flood=!!p.lit; if(!p.flood) continue; // pistes with the floodlight upgrade
     const cum=p.path.cum; for(let d=6,i=0,k=0;d<p.path.total-4&&n<LAMP_N;d+=15,k++){ while(i<cum.length-2&&cum[i+1]<d) i++; const a=P[i], b=P[i+1], L=Math.hypot(b.x-a.x,b.z-a.z)||1, sd=k%2?1:-1, nx=-(b.z-a.z)/L*sd, nz=(b.x-a.x)/L*sd, X=a.x+nx*(p.width/2+1), Z=a.z+nz*(p.width/2+1);
       dummy.position.set(X,Hmesh(X,Z),Z); dummy.rotation.set(0,Math.atan2(-nx,-nz),0); dummy.scale.set(3,2.6,3); dummy.updateMatrix(); lampPole.setMatrixAt(n,dummy.matrix); lampBulb.setMatrixAt(n,dummy.matrix); glowAt(n,X,Z,-nx,-nz,4.2); n++; } }
   for(const m of [lampPole,lampBulb,lampGlow]){ m.count=n; m.instanceMatrix.needsUpdate=true; }
@@ -2359,7 +2366,7 @@ function rebuildTerraces(){ // guests sitting outside restaurants and huts on sk
 }
 function updateLife(dt){
   const on=S&&!menuMode&&S.roads; if(!on){ if(LIFE.sig){ LIFE.sig=''; for(const m of [carBody,carCab,carLamp,carTail,lampPole,lampBulb,lampGlow,...TERR]) m.count=0; smokePts.visible=false; drifts.forEach(d=>d.visible=false); } return; }
-  LIFE.t-=dt; if(LIFE.t<=0){ LIFE.t=1.5; const sig=[R.id,S.village.x|0,S.roads.map(r=>r.id+':'+r.path.pts.length).join(),(S.deco||[]).length,S.buildings.length,S.lifts.length,S.pistes.map(p=>p.id).join()].join('|'); if(sig!==LIFE.sig){ LIFE.sig=sig; rebuildLife(); } rebuildTerraces(); }
+  LIFE.t-=dt; if(LIFE.t<=0){ LIFE.t=1.5; const sig=[R.id,S.village.x|0,S.roads.map(r=>r.id+':'+r.path.pts.length).join(),(S.deco||[]).length,S.buildings.length,S.lifts.length,S.pistes.map(p=>p.id+(p.lit?'L':'')).join()].join('|'); if(sig!==LIFE.sig){ LIFE.sig=sig; rebuildLife(); } rebuildTerraces(); }
   const time=performance.now()*.001, night=1-smooth(.15,.5,dayF); lampGlowMat.uniforms.uA.value=night; lampGlow.visible=night>.03; lampBulbMat.color.setRGB(.55+.45*night,.53+.4*night,.48+.2*night).multiplyScalar(1+night); carLamp.visible=true;
   // cars: busier with visitors, quiet at night
   const nc=Math.min(LIFE.cars.length,Math.round((4+(S.today?.visitors||0)/45)*(.25+.75*dayF))); let i=0;
@@ -2731,7 +2738,7 @@ function demolish(o){
   let refund=0,name='';
   if(o.kind==='building'){ const b=o.o; if(b.type==='hall'){ toast('✖ You cannot demolish the Village Hall'); return; } refund=BLD[b.type].cost*R.costMul*.4; name=BLD[b.type].name; }
   if(o.kind==='lift'){ refund=liftValue(o.o)*.4; name=o.o.name; }
-  if(o.kind==='piste'){ const p=o.o; refund=(PISTE.base+PISTE.perM*p.lengthM)*R.costMul*.2; name=p.name; }
+  if(o.kind==='piste'){ const p=o.o; refund=(PISTE.base+PISTE.perM*p.lengthM)*R.costMul*.2+(p.lit?lightsCost(p)*.4:0); name=p.name; }
   if(o.kind==='cannon'){ refund=CANNON.cost*R.costMul*.4; name='Snow cannon'; }
   if(o.kind==='trail'){ refund=(NORDIC.base+NORDIC.perM*o.o.lengthM)*R.costMul*.25; name=o.o.name; }
   if(o.kind==='road'){ refund=o.o.auto?0:(ROAD.base+ROAD.perM*o.o.lengthM)*R.costMul*.25; name=o.o.name; }
@@ -2746,7 +2753,7 @@ function undo(){
   const name=u.kind==='building'?BLD[u.o.type].name:u.kind==='cannon'?'Snow cannon':u.o.name;
   removeObj({kind:u.kind,o:u.o});
   if(u.kind==='building'&&u.o.patch){ const pos=tGeo.attributes.position, pt=u.o.patch; for(let k=pt.i.length-1;k>=0;k--){ Hgt[pt.i[k]]=pt.v[k]; pos.setY(pt.i[k],pt.v[k]); } pos.needsUpdate=true; terrainChanged(); rebuildRoads(); buildDeco(); }
-  S.money+=u.cost; addMsg(`↶ Undid ${name} (+${fmt(u.cost)} refunded).`); hideInspector(); afterBuild();
+  const back=u.cost+(u.o.litPaid||0); S.money+=back; addMsg(`↶ Undid ${name} (+${fmt(back)} refunded).`); hideInspector(); afterBuild();
 }
 
 // ================= inspector =================
@@ -2787,6 +2794,8 @@ function showInspector(o){
     <div class="kv"><span>Snow cannons</span><span>${S.cannons.filter(c=>c.piste===p.id).length} (${Math.round((p.cov||0)*100)}% coverage)${p.making?' · making snow ❄️':''}</span></div>
     <div class="kv"><span>Ends at</span><span>${p.toLifts.length?p.toLifts.map(l=>l.name).join(', '):p.toPistes.length?p.toPistes.map(q=>q.name).join(', '):'—'}</span></div>
     ${p.regrade?`<div class="kv"><span>Earthworks</span><span>Regraded to ${DIFF[p.regrade].n.toLowerCase()}</span></div>`:''}`;
+    { const c=lightsCost(p), ls=litShare(); h+=`<div class="sec">Floodlights</div>`+(p.lit?`<div class="kv"><span>Evening skiing</span><span class="pos">Floodlit 💡</span></div><div class="kv"><span>Running cost</span><span>${fmt(p.lengthM/1000*LIGHTS.perKmDay*(S.costIdx||1))}/day when open</span></div>${p.open?`<div class="kv"><span>Guest satisfaction</span><span class="pos">+${(LIGHTS.bonus*ls.f*100).toFixed(1)} points (all lit pistes)</span></div>`:''}`
+      :`<p style="color:var(--muted);margin:2px 0 6px;font-size:12px">Evening skiing makes guests happier: up to +${LIGHTS.bonus*100} satisfaction points once half of your open pistes are lit. Costs ${fmt(p.lengthM/1000*LIGHTS.perKmDay*(S.costIdx||1))}/day to run.</p><div class="row" style="margin-top:4px"><button id="iLights" ${S.money>=c?'':'disabled'}>💡 Install floodlights · ${fmt(c)}</button></div>`); }
     const easier=['green','blue','red'].filter(k=>['green','blue','red','black'].indexOf(k)<['green','blue','red','black'].indexOf(p.diff));
     if(easier.length){ h+=`<div class="sec">Earthworks</div><p style="color:var(--muted);margin:2px 0 6px;font-size:12px">Cut the bumps and fill the dips so the steepest part fits an easier grade. Permanent.</p><div class="row" style="margin-top:4px">`;
       for(const k of easier){ const pl=regradePlan(p.pts,k); h+=`<button data-rg="${k}" ${pl.ok&&S.money>=pl.cost?'':'disabled'} title="${pl.ok?fint(pl.vol)+' m³ of earth':pl.why}"><i class="dot" style="background:#${DIFF[k].c.toString(16).padStart(6,'0')}"></i>${DIFF[k].n} · ${pl.ok?fmt(pl.cost):'not possible'}</button>`; }
@@ -2822,6 +2831,7 @@ function showInspector(o){
   const t=$('#iToggle'); if(t) t.onclick=()=>{ o.o.closed=!o.o.closed; refreshDayState(); showInspector(o); };
   const dm=$('#iDemo'); if(dm) dm.onclick=()=>demolish(o);
   const rd=$('#iRedraw'); if(rd) rd.onclick=()=>redrawPiste(o.o);
+  const lb=$('#iLights'); if(lb) lb.onclick=()=>buyLights(o.o);
   document.querySelectorAll('#inspector [data-rg]').forEach(b=>b.onclick=()=>regradePiste(o.o,b.dataset.rg));
   document.querySelectorAll('#inspector [data-up]').forEach(b=>b.onclick=()=>doUpgrade(o.o,b.dataset.up));
   const ov=$('#iOver'); if(ov) ov.onclick=()=>{ const c=overhaulCost(o.o); S.money-=c; o.o.cond=100; addMsg(`🔧 ${o.o.name} was overhauled (${fmt(c)}).`,'good'); sfx('build'); updateHUD(); showInspector(o); };
@@ -3014,6 +3024,7 @@ function helpModal(){
   <p><b>Piste tools:</b> pick a <b>route mode</b> (green, blue, red, black) and just click where the piste should end — it finds its own way down with switchbacks. Inspect a piste to <b>regrade</b> it with earthworks (makes it easier) or <b>redraw</b> its line.</p>
   <p><b>Nordic:</b> lay out cross-country trails on gentle ground (Build → Nordic). They need no lifts and bring their own visitors. Add a Biathlon Range beside a trail to host the Biathlon World Cup.</p>
   <p><b>Village:</b> your valley starts with an old village of houses, a church and streets. They are just for looks (no beds or upkeep) and are cleared when you build over them. Add your own streets with 🛣️ Road, and turn buildings in 15° steps with R / Shift+R.</p>
+  <p><b>Evening skiing:</b> click a piste and install 💡 floodlights. Lit pistes raise guest satisfaction in ski season; turn day/night on to see them glow.</p>
   <p><b>Night grooming:</b> with day/night on, snowcats from your grooming depots work the pistes after dark.</p>
   <p class="credit" style="opacity:.65;font-size:12px">Snowcat model adapted from “Yellow Modern Snowcat / Snow Groomer with Movements” by <a href="https://www.thingiverse.com/thing:6317605" target="_blank" rel="noopener">blackjack123</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a> (simplified and recoloured).</p>
   <p class="credit" style="opacity:.65;font-size:12px">Lift station model adapted from a model by Olivér Kelényi, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> (housing only, simplified and recoloured).</p>
@@ -3041,7 +3052,7 @@ function saveData(){
   const D=dateOf(S.day);
   const data={regionId:R.id,village:S.village,money:S.money,day:S.day,rep:S.rep,ticket:S.ticket,summerTicket:S.summerTicket,snowmaking:S.snowmaking,loan:S.loan,snow:S.snow,anom:S.anom,wx:S.wx,
     lifts:S.lifts.map(l=>({id:l.id,type:l.type,ax:l.ax,az:l.az,bx:l.bx,bz:l.bz,name:l.name,closed:l.closed,cond:l.cond})),
-    pistes:S.pistes.map(p=>({id:p.id,pts:p.pts,name:p.name,closed:p.closed,art:p.art})),
+    pistes:S.pistes.map(p=>({id:p.id,pts:p.pts,name:p.name,closed:p.closed,art:p.art,lit:!!p.lit})),
     buildings:S.buildings.map(b=>({id:b.id,type:b.type,x:b.x,z:b.z,rot:b.rot,y:b.y})),
     cannons:S.cannons.map(c=>({id:c.id,x:c.x,z:c.z,piste:c.piste,rot:c.rot})),
     trails:(S.trails||[]).map(t=>({id:t.id,pts:t.pts,name:t.name,closed:t.closed})),
@@ -3094,7 +3105,7 @@ async function loadGame(key=SAVEKEY){
   terrainChanged();
   for(const p of data.pistes) if(p.regrade) applyRegrade(regradePlan(p.pts,p.regrade));
   for(const l of data.lifts){ const o=addLift(l.type,{x:l.ax,z:l.az},{x:l.bx,z:l.bz},l.name); o.id=l.id; o.closed=l.closed; o.cond=l.cond??100; }
-  for(const p of data.pistes){ const o=addPiste(p.pts,p.name); if(p.regrade) o.regrade=p.regrade; o.id=p.id; o.closed=p.closed; o.art=p.art||0; }
+  for(const p of data.pistes){ const o=addPiste(p.pts,p.name); if(p.regrade) o.regrade=p.regrade; o.id=p.id; o.closed=p.closed; o.art=p.art||0; o.lit=!!p.lit; }
   for(const c of data.cannons){ const o={...c}; S.cannons.push(o); makeCannonMesh(o); }
   for(const t of data.trails||[]){ const o=addTrail(t.pts,t.name); o.id=t.id; o.closed=t.closed; }
   clearTrees((x,z)=>Math.hypot(x-S.village.x,z-S.village.z)<12);
@@ -3249,7 +3260,7 @@ function loop(now){
 controls.autoRotate=true; controls.autoRotateSpeed=.3; camera.position.set(0,1100,1500);
 requestAnimationFrame(loop);
 loadTerrain(chosenRegion).then(()=>{ updateVisuals(); $('#loading').remove(); showTitle(); });
-window.__game={LIFE,TERR,carBody,lampPole,drifts,smokePts,TU,makeCat,get catModel(){return catModel;},trailInfo,addTrail,finishTrail,get cats(){return cats;},updateGroomers,staffNeed,staffTick,personaOf,reviewFor,pickAgent,SCENARIOS,scenariosModal,get agents(){return agents;},autoRoute,regradePlan,regradePiste,exportSave,saveData,get undoStack(){return undoStack;},undo,doUpgrade,upgradeInfo,EVENTS,CAMPAIGNS,saveGame,loadGame,get tod(){return tod;},set tod(v){tod=v;},scene,get trees(){return trees;},treeCones,treeSnow,Hany,loadTerrain,REGIONS,TU,get S(){return S;},simulateDay,setTool,onClick,pickTerrain,H,startCareer,R:()=>R,camera,controls,analyzePiste,liftInfo,addLift,addPiste,afterBuild,addBuilding,checkBuilding,flyTo,set speed(v){speed=v;}};
+window.__game={litShare,lightsCost,buyLights,showInspector,LIFE,TERR,carBody,lampPole,drifts,smokePts,TU,makeCat,get catModel(){return catModel;},trailInfo,addTrail,finishTrail,get cats(){return cats;},updateGroomers,staffNeed,staffTick,personaOf,reviewFor,pickAgent,SCENARIOS,scenariosModal,get agents(){return agents;},autoRoute,regradePlan,regradePiste,exportSave,saveData,get undoStack(){return undoStack;},undo,doUpgrade,upgradeInfo,EVENTS,CAMPAIGNS,saveGame,loadGame,get tod(){return tod;},set tod(v){tod=v;},scene,get trees(){return trees;},treeCones,treeSnow,Hany,loadTerrain,REGIONS,TU,get S(){return S;},simulateDay,setTool,onClick,pickTerrain,H,startCareer,R:()=>R,camera,controls,analyzePiste,liftInfo,addLift,addPiste,afterBuild,addBuilding,checkBuilding,flyTo,set speed(v){speed=v;}};
 </script>
 <script>
 setTimeout(()=>{ const l=document.getElementById('loading'); if(l) l.textContent='Could not load the 3D engine. Check your internet connection and reload.'; },15000);
